@@ -1,0 +1,548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gridguard.local/state.schema.json",
+  "title": "GridGuard State v1",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dataset": {
+      "type": "string"
+    },
+    "time": {
+      "type": "number",
+      "minimum": 0
+    },
+    "clock": {
+      "type": "string"
+    },
+    "playing": {
+      "type": "boolean"
+    },
+    "speed": {
+      "enum": [
+        1,
+        2,
+        5
+      ]
+    },
+    "scenario": {
+      "type": "string"
+    },
+    "health": {
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Edge"
+      }
+    },
+    "consumers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Node"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Event"
+      }
+    },
+    "repairs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Repair"
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/History"
+      }
+    },
+    "before": {
+      "$ref": "#/$defs/Before"
+    },
+    "forecast": {
+      "$ref": "#/$defs/Forecast"
+    },
+    "notices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "revision",
+    "dataset",
+    "time",
+    "clock",
+    "playing",
+    "speed",
+    "scenario",
+    "health",
+    "summary",
+    "nodes",
+    "edges",
+    "consumers",
+    "events",
+    "repairs",
+    "history",
+    "before",
+    "forecast",
+    "notices"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "SOURCE",
+            "JUNCTION",
+            "CONSUMER"
+          ]
+        },
+        "baseMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "demandMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "suppliedMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "area": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "island": {
+          "type": "integer",
+          "minimum": -1
+        },
+        "status": {
+          "enum": [
+            "RESTORED",
+            "LIMITED",
+            "DISCONNECTED"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "baseMW",
+        "demandMW",
+        "suppliedMW",
+        "priority",
+        "area",
+        "failed",
+        "island",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "Edge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "capacityMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "flowMW": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "utilizationPercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rerouted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to",
+        "capacityMW",
+        "flowMW",
+        "failed",
+        "active",
+        "utilizationPercent",
+        "rerouted"
+      ],
+      "additionalProperties": false
+    },
+    "Summary": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "islands": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sourceMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "demandMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "suppliedMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shedMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "coveragePercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "recomputeMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "reserveMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "generationUsePercent": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "nodes",
+        "edges",
+        "islands",
+        "failed",
+        "sourceMW",
+        "demandMW",
+        "suppliedMW",
+        "shedMW",
+        "coveragePercent",
+        "recomputeMs",
+        "reserveMW",
+        "generationUsePercent"
+      ],
+      "additionalProperties": false
+    },
+    "Event": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "clock": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "clock",
+        "kind",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "Repair": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "node",
+            "edge"
+          ]
+        },
+        "start": {
+          "type": "number",
+          "minimum": -1
+        },
+        "due": {
+          "type": "number",
+          "minimum": -1
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "IN_PROGRESS",
+            "COMPLETE"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "start",
+        "due",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "History": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "demandMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "suppliedMW": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "time",
+        "demandMW",
+        "suppliedMW"
+      ],
+      "additionalProperties": false
+    },
+    "BeforeConsumer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "demandMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "suppliedMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "RESTORED",
+            "LIMITED",
+            "DISCONNECTED"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "demandMW",
+        "suppliedMW",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "Before": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "demandMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "suppliedMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "coveragePercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "consumers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BeforeConsumer"
+          }
+        }
+      },
+      "required": [
+        "time",
+        "demandMW",
+        "suppliedMW",
+        "coveragePercent",
+        "consumers"
+      ],
+      "additionalProperties": false
+    },
+    "Forecast": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "time": {
+                "type": "number",
+                "minimum": 0
+              },
+              "demandMW": {
+                "type": "number",
+                "minimum": 0
+              },
+              "clock": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "time",
+              "demandMW",
+              "clock"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "peakMW": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peakClock": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "points",
+        "peakMW",
+        "peakClock"
+      ],
+      "additionalProperties": false
+    },
+    "FaultRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "node",
+            "edge"
+          ]
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "SpikeRequest": {
+      "type": "object",
+      "properties": {
+        "fromArea": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "toArea": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "fromArea",
+        "toArea",
+        "percent"
+      ],
+      "additionalProperties": false
+    },
+    "ImportRequest": {
+      "type": "object",
+      "properties": {
+        "nodesCsv": {
+          "type": "string"
+        },
+        "edgesCsv": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "nodesCsv",
+        "edgesCsv"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

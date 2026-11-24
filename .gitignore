@@ -1,0 +1,7 @@
+build/
+__pycache__/
+*.o
+*.exe
+*.log
+data/custom/
+data/import-staging/
