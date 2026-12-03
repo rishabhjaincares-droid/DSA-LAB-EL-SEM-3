@@ -10,6 +10,9 @@ typedef SOCKET Socket;
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <netinet/in.h>
+#ifndef INADDR_LOOPBACK
+#define INADDR_LOOPBACK 0x7f000001u
+#endif
 #include <unistd.h>
 typedef int Socket;
 #define INVALID_SOCKET (-1)
