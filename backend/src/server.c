@@ -142,8 +142,18 @@ static void request_impl(Socket c, char *buffer, size_t bufferSize, Simulation *
     }
     const char *file = !strcmp(path, "/") || !strcmp(path, "/index.html") ? "index.html"
                        : !strcmp(path, "/app.js")                         ? "app.js"
+                       : !strcmp(path, "/city.js")                        ? "city.js"
                        : !strcmp(path, "/style.css")                      ? "style.css"
                                                                           : NULL;
+    /* Bundled static assets (three.js, fonts): /assets/ + [A-Za-z0-9._-/], no "..". */
+    if (!file && !strncmp(path, "/assets/", 8) && !strstr(path, "..") && !strstr(path, "//")) {
+        int ok = 1;
+        for (const char *p = path + 8; *p; p++)
+            if (!isalnum((unsigned char)*p) && *p != '.' && *p != '_' && *p != '-' && *p != '/')
+                ok = 0;
+        if (ok && path[8])
+            file = path + 1;
+    }
     if (!file) {
         respond(c, 404, "text/plain", "Not found", 9, 0);
         return;
@@ -165,10 +175,14 @@ static void request_impl(Socket c, char *buffer, size_t bufferSize, Simulation *
     char *data = gg_alloc((size_t)length + 1);
     size_t size = fread(data, 1, length, fp);
     fclose(fp);
+    const char *ext = strrchr(file, '.');
     respond(c, 200,
-            !strcmp(file, "app.js")      ? "text/javascript; charset=utf-8"
-            : !strcmp(file, "style.css") ? "text/css; charset=utf-8"
-                                         : "text/html; charset=utf-8",
+            !ext                       ? "application/octet-stream"
+            : !strcmp(ext, ".js")      ? "text/javascript; charset=utf-8"
+            : !strcmp(ext, ".css")     ? "text/css; charset=utf-8"
+            : !strcmp(ext, ".woff2")   ? "font/woff2"
+            : !strcmp(ext, ".html")    ? "text/html; charset=utf-8"
+                                       : "application/octet-stream",
             data, size, 0);
     free(data);
 }

@@ -3,7 +3,10 @@
 A C11 smart-grid failure and load-shedding simulator for a second-year Data Structures
 using C project. All graph algorithms, data structures, allocation, demand profiles,
 forecasting, events, repair scheduling and benchmarks run in C. The browser is a plain
-HTML/CSS/JavaScript renderer with no runtime packages or frontend build step.
+HTML/CSS/JavaScript renderer with no package manager or frontend build step. The overview's
+3D grid city uses a vendored copy of three.js 0.160 (MIT, `frontend/assets/three/`) and two
+bundled OFL typefaces (Outfit, Geist Mono, `frontend/assets/fonts/`), served by the C process
+from `/assets/`; nothing is fetched from the internet at runtime.
 
 ## Build, test and run in three commands
 

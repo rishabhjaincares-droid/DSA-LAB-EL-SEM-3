@@ -11,7 +11,7 @@ status={'enum':['RESTORED','LIMITED','DISCONNECTED']}
 defs={}
 defs['Node']=obj(dict(id=S,name=S,type={'enum':['SOURCE','JUNCTION','CONSUMER']},baseMW=N,demandMW=N,suppliedMW=N,priority=I,area=I,failed=B,island={'type':'integer','minimum':-1},status=status))
 defs['Edge']=obj(dict(id=S,**{'from':S},to=S,capacityMW=N,flowMW={'type':'number'},failed=B,active=B,utilizationPercent=N,rerouted=B))
-defs['Summary']=obj({**{k:I for k in ['nodes','edges','islands','failed']},**{k:N for k in ['sourceMW','demandMW','suppliedMW','shedMW','coveragePercent','recomputeMs','reserveMW','generationUsePercent']}})
+defs['Summary']=obj({**{k:I for k in ['nodes','edges','islands','failed']},**{k:N for k in ['sourceMW','demandMW','suppliedMW','shedMW','coveragePercent','recomputeMs','reserveMW','generationUsePercent','cascadeThresholdPercent']},'cascadeEnabled':B})
 defs['Event']=obj(dict(time=N,clock=S,kind=S,message=S))
 defs['Repair']=obj(dict(id=S,type={'enum':['node','edge']},start={'type':'number','minimum':-1},due={'type':'number','minimum':-1},status={'enum':['QUEUED','IN_PROGRESS','COMPLETE']}))
 defs['History']=obj(dict(time=N,demandMW=N,suppliedMW=N))

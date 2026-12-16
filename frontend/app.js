@@ -1,4 +1,5 @@
 // Rendering, interaction and HTTP only. All simulation state is owned by C.
+import { createCity } from "/city.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -12,7 +13,6 @@ const num = (n, digits = 1) =>
   Number(n).toLocaleString("en-US", { maximumFractionDigits: digits });
 const ui = {
   page: "Simulator",
-  bottom: "Demand",
   inspector: null,
   vulnerable: false,
   selected: null,
@@ -24,18 +24,17 @@ const ui = {
   benchBusy: false,
   vulnerability: null,
   contingency: null,
-  view3d: false,
   modal: null,
   nodesFile: null,
   edgesFile: null,
+  menu: null,
+  drawer: null,
 };
 let state = null,
   connected = false,
   toastTimer,
   polling = false,
-  detailVersion = 0,
-  scene3dFrame = 0,
-  scene3dCamera = { yaw: -0.62, pitch: 0.72, zoom: 1.18 };
+  detailVersion = 0;
 
 const paths = {
   bolt: "M13 2 4 13h7l-1 9 10-13h-7l1-7Z",
@@ -55,6 +54,14 @@ const paths = {
   inspect: "M4 4h16v16H4zM9 4v16M9 10h11",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   check: "m5 12 4 4L19 6",
+  bell: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2 2 0 0 0 4 0",
+  arrowUp: "M7 17 17 7M9 7h8v8",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  target: "M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1M15 9l5-5M17 4h3v3",
+  shield: "M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6l-7-3Z",
+  spin: "M20 12a8 8 0 1 1-3-6.2M20 4v4h-4",
 };
 const C = {
   ink: "#000000",
@@ -121,6 +128,7 @@ async function mutate(path, body = {}) {
   try {
     const next = await api(path, body);
     state = next;
+    recordHistory();
     connected = true;
     ui.vulnerability = null;
     detailVersion++;
@@ -136,17 +144,47 @@ async function mutate(path, body = {}) {
 }
 function renderHeader() {
   if (!state || !$("#topbar")) return;
+  const alert = state.summary.shedMW > 0 || state.summary.failed > 0;
+  const pages = [
+    ["Simulator", "Overview"],
+    ["Vulnerability Report", "Vulnerability"],
+    ["Benchmark", "Benchmark"],
+    ["Grid Setup", "Grid setup"],
+    ["Comparison", "Comparison"],
+    ["System states", "System states"],
+  ];
   $("#topbar").innerHTML =
-    `<div class="brand"><div class="brand-mark">${logo()}</div><div><h1>GridGuard</h1><p>Grid failure and load-shedding simulator</p></div></div>
-    <div class="clock"><div class="label">Simulation clock</div><strong class="mono">${esc(state.clock)}</strong><small>SIM</small></div>
-    <div class="transport"><button data-action="play" class="${state.playing ? "" : "active"}" title="Play simulation" aria-label="Play simulation" ${ui.busy ? "disabled" : ""}>${icon("play")}</button><button data-action="step" title="Process next event" aria-label="Step simulation" ${ui.busy ? "disabled" : ""}>${icon("step")}</button><button data-action="pause" class="${state.playing ? "active" : ""}" title="Pause simulation" aria-label="Pause simulation">${icon("pause")}</button></div>
-    <div class="speed-wrap"><div class="label">Speed</div><div class="speed">${[1, 2, 5].map((x) => `<button data-speed="${x}" aria-pressed="${state.speed === x}" class="${state.speed === x ? "active" : ""}">${x}x</button>`).join("")}</div></div>
-    <button class="reset-button" data-action="reset">${icon("reset")} &nbsp; Reset</button>
-    <div class="scenario-control"><div class="label">Scenario</div><div style="margin-top:6px">${esc(state.scenario)}</div></div>
-    <div class="session ${!connected || state.summary.shedMW > 0 ? "warning" : ""}"><i class="dot"></i>${connected ? esc(state.health) : "Backend disconnected"}</div>`;
+    `<div class="nav-logo" title="GridGuard">${logo()}<span class="sr-only">GridGuard</span></div>
+    <nav class="nav-pills" aria-label="Workspaces">${pages.map(([key, label]) => `<button data-page="${key}" class="${ui.page === key ? "active" : ""}" aria-current="${ui.page === key ? "page" : "false"}">${label}</button>`).join("")}</nav>
+    <div class="nav-round">
+      <button class="round" data-action="${state.playing ? "pause" : "play"}" aria-label="${state.playing ? "Pause simulation" : "Play simulation"}" title="${state.playing ? "Pause" : "Play"}" ${ui.busy ? "disabled" : ""}>${icon(state.playing ? "pause" : "play")}</button>
+      <button class="round" data-action="step" aria-label="Process next event" title="Step to next event" ${ui.busy ? "disabled" : ""}>${icon("step")}</button>
+      <button class="round" data-drawer="Timeline" aria-label="Open event timeline" title="Event timeline">${icon("bell")}${alert ? '<i class="badge"></i>' : ""}</button>
+      <div class="menu-root"><button class="round avatar" data-menu="more" aria-haspopup="true" aria-expanded="${ui.menu === "more"}" aria-label="Simulation menu">${logo()}</button>${ui.menu === "more" ? moreMenu() : ""}</div>
+    </div>`;
+}
+function moreMenu() {
+  return `<div class="menu right" role="menu">
+    <div class="menu-label">Speed</div>
+    <div class="menu-speed">${[1, 2, 5].map((x) => `<button data-speed="${x}" class="${state.speed === x ? "active" : ""}" aria-pressed="${state.speed === x}">${x}x</button>`).join("")}</div>
+    <button role="menuitem" data-action="reset">${icon("reset")} Reset grid</button>
+    <button role="menuitem" data-action="demo">${icon("play")} Run demo</button>
+    <button role="menuitem" data-action="report">${icon("download")} Download report</button>
+    <button role="menuitem" data-inspector="Red-Black Tree">${icon("inspect")} Data structure inspector</button>
+  </div>`;
+}
+function injectMenu() {
+  return `<div class="menu" role="menu">
+    <button role="menuitem" data-tool="node">${icon("fault")} Fail substation</button>
+    <button role="menuitem" data-tool="edge">${icon("line")} Fail line</button>
+    <button role="menuitem" data-tool="spike">${icon("spike")} Demand spike</button>
+    <button role="menuitem" data-tool="repair">${icon("repair")} Repair queue</button>
+    <label class="menu-toggle">Show weak points<input id="vulnerability-toggle" type="checkbox" ${ui.vulnerable ? "checked" : ""}></label>
+    <label class="menu-toggle">Cascade protection<input id="cascade-toggle" type="checkbox" ${state.summary.cascadeEnabled ? "checked" : ""}></label>
+  </div>`;
 }
 function shell() {
-  return `<header class="topbar" id="topbar"></header><nav class="nav" aria-label="Workspaces">${["Simulator", "Vulnerability Report", "Benchmark", "Grid Setup", "Comparison", "System states"].map((p) => `<button data-page="${p}" class="${ui.page === p ? "active" : ""}" aria-current="${ui.page === p ? "page" : "false"}">${p[0] + p.slice(1).toLowerCase()}</button>`).join("")}<div class="nav-actions"><button class="primary" data-action="demo">${icon("play")} &nbsp; Demo mode</button><button data-action="report">${icon("download")} &nbsp; Download report</button></div></nav><main class="workspace" id="workspace"></main>`;
+  return `<div class="frame" id="frame"><div class="city-host" id="city-host" aria-label="3D grid city. Towers are grid nodes; click one to inspect it."></div><header class="topnav" id="topbar"></header><main class="workspace" id="workspace"></main></div>`;
 }
 function render() {
   if (!state) return;
@@ -154,35 +192,29 @@ function render() {
     focusId = active?.id,
     selection = active?.selectionStart;
   if (!$("#workspace")) $("#app").innerHTML = shell();
-  document.querySelectorAll("[data-page]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.page === ui.page);
-    b.setAttribute(
-      "aria-current",
-      b.dataset.page === ui.page ? "page" : "false",
-    );
-  });
+  const overview = ui.page === "Simulator";
+  $("#frame").classList.toggle("is-overview", overview);
   renderHeader();
-  const page =
-    ui.page === "Simulator"
-      ? dashboard()
-      : ui.page === "Vulnerability Report"
-        ? vulnerabilityPage()
-        : ui.page === "Benchmark"
-          ? benchmarkPage()
-          : ui.page === "Grid Setup"
-            ? setupPage()
-            : ui.page === "Comparison"
-              ? comparisonPage()
-              : systemPage();
+  const page = overview
+    ? dashboard()
+    : ui.page === "Vulnerability Report"
+      ? vulnerabilityPage()
+      : ui.page === "Benchmark"
+        ? benchmarkPage()
+        : ui.page === "Grid Setup"
+          ? setupPage()
+          : ui.page === "Comparison"
+            ? comparisonPage()
+            : systemPage();
   $("#workspace").innerHTML =
     (!connected
       ? '<div class="error-banner">Connection lost. Showing the last backend snapshot. <button data-action="retry">Reconnect</button></div>'
       : "") +
     page +
-    footer();
-  cancelAnimationFrame(scene3dFrame);
+    (overview ? "" : footer());
   drawLargeMaps();
-  draw3dMaps();
+  updateCity(overview);
+  if (ui.drawer) renderDrawer();
   if (focusId) {
     const target = document.getElementById(focusId);
     if (target) {
@@ -198,6 +230,47 @@ function render() {
     }
   }
 }
+let city = null,
+  cityFailed = false;
+function updateCity(visible) {
+  if (!visible) return city?.show(false);
+  if (!city && !cityFailed)
+    try {
+      city = createCity($("#city-host"), { onSelect: (id) => inspectNode(id) });
+    } catch (error) {
+      cityFailed = true;
+      $("#city-host").innerHTML =
+        '<p class="city-fallback">The 3D city needs WebGL, which this browser has turned off. All other panels still work.</p>';
+    }
+  if (!city) return;
+  city.update(state, positions(state.nodes), cityLabels());
+  city.show(true);
+}
+function cityLabels() {
+  const out = [],
+    seen = new Set();
+  const add = (n, tone, iconName, sub) => {
+    if (!n || seen.has(n.id) || out.length >= 4) return;
+    seen.add(n.id);
+    out.push({ id: n.id, tone, icon: icon(iconName), title: esc(n.name), sub: esc(sub) });
+  };
+  for (const n of state.nodes.filter((n) => n.failed)) {
+    const repair = state.repairs.find((r) => r.id === n.id && r.status !== "COMPLETE");
+    add(n, "red", "warning", repair ? `Failed, repair ${repair.status === "IN_PROGRESS" ? "in progress" : "queued"}` : "Failed");
+  }
+  for (const n of state.consumers.filter((n) => n.status === "DISCONNECTED"))
+    add(state.nodes.find((x) => x.id === n.id), "red", "warning", `Disconnected, 0 of ${num(n.demandMW)} MW`);
+  for (const n of state.consumers.filter((n) => n.status === "LIMITED"))
+    add(state.nodes.find((x) => x.id === n.id), "lime", "shield", `Limited, ${num(n.suppliedMW)} of ${num(n.demandMW)} MW`);
+  if (ui.vulnerable && ui.vulnerability)
+    for (const v of ui.vulnerability.nodes.slice().sort((a, b) => b.affectedMW - a.affectedMW).slice(0, 2))
+      add(state.nodes.find((x) => x.id === v.id), "lime", "shield", `Weak point, ${num(v.affectedMW)} MW exposed`);
+  const top = state.consumers.slice().sort((a, b) => a.priority - b.priority)[0];
+  if (top) add(state.nodes.find((x) => x.id === top.id), "green", "check", `${num(top.suppliedMW)} MW served, priority ${top.priority}`);
+  const source = state.nodes.find((n) => n.type === "SOURCE");
+  if (out.length < 3 && source) add(source, "green", "check", `${num(state.summary.suppliedMW)} of ${num(source.baseMW)} MW generating`);
+  return out;
+}
 function footer() {
   return `<footer class="footer"><span><strong>GridGuard</strong>, ${esc(datasetName())} with ${num(state.summary.nodes, 0)} nodes and ${num(state.summary.edges, 0)} lines</span><span>${num(state.summary.sourceMW)} MW generation, ${num(state.summary.demandMW)} MW demand, last recompute ${num(state.summary.recomputeMs, 2)} ms</span></footer>`;
 }
@@ -205,33 +278,197 @@ function heading(title, text, extra = "") {
   return `<div class="page-heading"><div><h2>${title}</h2><p>${text}</p></div>${extra || `<div class="meta">${esc(datasetName())}, ${esc(state.scenario).toLowerCase()} scenario<br>Snapshot at ${esc(state.clock)}</div>`}</div>`;
 }
 function dashboard() {
-  const options = state.consumers
-    .map(
-      (n) =>
-        `<option value="${n.area}" ${n.area === (ui.from ?? state.consumers.at(-1)?.area) ? "selected" : ""}>${esc(n.name)}</option>`,
-    )
-    .join("");
-  return `<div class="dashboard"><aside class="panel tools"><h3>Simulation tools</h3><p>Break part of the grid and watch where power goes.</p>
-    ${[
-      ["fault", "Fail substation", "Take a node out of service", "node", "danger"],
-      ["line", "Fail line", "Cut one transmission line", "edge", ""],
-      ["spike", "Demand spike", "Raise demand across areas", "spike", ""],
-      ["repair", "Repair queue", "See what the crew fixes next", "repair", ""],
-    ]
-      .map(
-        ([i, title, sub, action, c]) =>
-          `<button class="tool ${c}" data-tool="${action}">${icon(i)}<span><strong>${title}</strong><small>${sub}</small></span></button>`,
-      )
-      .join("")}
-    <div class="tool-group"><label class="label" for="spike-from">Spike one area</label><select id="spike-from">${options}</select><div class="range-label"><span>Increase demand</span><strong class="cyan mono" id="spike-value">+${ui.percent}%</strong></div><input aria-label="Demand increase percentage" id="spike-percent" type="range" min="0" max="100" value="${ui.percent}"><button class="primary" data-action="spike" style="width:100%;margin-top:10px">Apply demand spike</button></div>
-    <div class="tool-group"><div class="label">Shedding priority</div><div class="priorities"><span><b class="priority">1</b>Hospital</span><span><b class="priority amber">2</b>Industrial</span><span><b class="priority muted">3</b>Residential</span></div></div>
-    <div class="tool-group"><label class="toggle-label">Cascade protection <input id="cascade-toggle" type="checkbox" ${state.summary.cascadeEnabled ? "checked" : ""}></label><p class="muted small">Trips lines at ${num(state.summary.cascadeThresholdPercent, 0)}% utilization and queues repairs.</p></div></aside>
-    <section class="panel map-panel"><div class="panel-head"><div><div class="map-title"><h3>Network topology</h3>${chip(state.summary.shedMW > 0 ? "Supply disrupted" : "Stable grid", state.summary.shedMW > 0 ? "warning" : "")}</div><p>Live power flow on the ${esc(datasetName())}</p></div><div class="map-view-controls"><button data-action="toggle-3d" class="${ui.view3d ? "active" : ""}" ${state.nodes.length > 100 ? "disabled title=\"3D is limited to 100 nodes\"" : ""}>${ui.view3d ? "2D map" : "3D city scene"}</button><label class="toggle-label">Show vulnerabilities <input id="vulnerability-toggle" type="checkbox" ${ui.vulnerable ? "checked" : ""}></label></div></div>${networkMap()}<div class="map-legend"><span><i class="dot green"></i>Powered</span><span><i class="dot amber"></i>Limited</span><span><i class="dot red"></i>Disconnected</span><span><i class="line-key"></i>Carrying power</span><span><i class="line-key steel"></i>Rerouted</span><span class="count">${state.summary.nodes} nodes, ${state.summary.edges} lines</span></div></section>
-    ${supplyPanel()}</div>${lowerPanel()}<section class="panel inspector-bar"><button data-inspector="Red-Black Tree">Data structure inspector</button>${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}">${x}</button>`).join("")}<span class="right">Inspect the simulation engine</span></section>`;
+  const s = state.summary,
+    supplied = state.consumers.filter((n) => n.status === "RESTORED").length,
+    disrupted = state.consumers.length - supplied,
+    sources = state.nodes.filter((n) => n.type === "SOURCE").length;
+  return `<div class="overview">
+  <section class="ov-left" aria-label="Grid status">
+    <div class="seg${s.nodes > 999 || s.edges > 999 ? " compact" : ""}"><span class="lead"><b>${num(s.nodes, 0)}</b> Nodes</span><span><b>${num(s.edges, 0)}</b> Lines</span><span><b>${num(state.consumers.length, 0)}</b> Consumers</span><span><b>${num(sources, 0)}</b> ${sources === 1 ? "Source" : "Sources"}</span></div>
+    <div class="ov-tiles">
+      <div class="tile"><span class="tile-icon ok">${icon("check")}</span><span class="tile-label">Supplied</span><strong class="${supplied > 999 ? "long" : ""}">${num(supplied, 0)}</strong></div>
+      <div class="tile"><span class="tile-icon bad">${icon("warning")}</span><span class="tile-label">Disrupted</span><strong class="${disrupted > 999 ? "long" : ""}">${num(disrupted, 0)}</strong></div>
+    </div>
+    <article class="card rate">
+      <header><h3>Demand served</h3><button class="arrow" data-drawer="Demand" aria-label="Open 24-hour demand forecast">${icon("arrowUp")}</button></header>
+      <div class="big">${num(s.coveragePercent)}<small>%</small></div>
+      ${forecastChart()}
+    </article>
+    <div class="ov-pair">
+      <article class="card spark">
+        <header><h3>Supply served</h3><button class="arrow" data-page="Comparison" aria-label="Compare before and after">${icon("arrowUp")}</button></header>
+        ${supplySpark()}
+        <div class="spark-meta"><span class="pill"><i></i>${state.playing ? "Running" : "Paused"}</span><span>${num(s.suppliedMW)} MW, ${num(s.recomputeMs, 2)} ms</span></div>
+        ${dayTicks()}
+      </article>
+      <article class="card gauge">
+        <header><h3>Generation used</h3><button class="arrow" data-page="Vulnerability Report" aria-label="Open vulnerability report">${icon("arrowUp")}</button></header>
+        ${gaugeSvg(s.generationUsePercent)}
+        <p class="gauge-main">${num(s.suppliedMW, 0)} of ${num(s.sourceMW, 0)} MW now</p>
+        <p class="gauge-sub">${s.cascadeEnabled ? `Cascade trips lines at ${num(s.cascadeThresholdPercent, 0)}%` : "Cascade protection off"}</p>
+        <span class="pill${s.shedMW > 0 ? " warn" : ""}"><i></i>${s.shedMW > 0 ? `${num(s.shedMW)} MW unmet` : `${num(s.reserveMW, 0)} MW reserve`}</span>
+      </article>
+    </div>
+    <article class="card tasks">
+      <header><h3>Live events</h3><button class="arrow" data-drawer="Timeline" aria-label="Open event timeline">${icon("arrowUp")}</button></header>
+      <div class="task-list">${taskRows()}</div>
+    </article>
+  </section>
+  <section class="ov-hero" aria-label="Grid city controls">
+    <div class="ov-chips">
+      <span class="glass-chip">${icon("grid")} Grid city <i class="live-dot"></i><span class="live">${state.playing ? "Live" : "Paused"}</span><span class="chip-clock">${esc(state.clock)}</span></span>
+      <div class="menu-root"><button class="glass-chip" data-menu="inject" aria-haspopup="true" aria-expanded="${ui.menu === "inject"}">${icon("fault")} Inject event ${icon("down", "caret")}</button>${ui.menu === "inject" ? injectMenu() : ""}</div>
+    </div>
+    <div class="ov-zoom"><button class="round" data-city="in" aria-label="Zoom in">${icon("plus")}</button><button class="round" data-city="center" aria-label="Reset view">${icon("target")}</button><button class="round" data-city="out" aria-label="Zoom out">${icon("minus")}</button></div>
+    <div class="ov-legend"><span>Tower height = MW demand</span><span>Light lines = live power flow</span></div>
+  </section>
+  <section class="ov-bottom">
+    ${latencyCard()}
+    ${demandCard()}
+  </section>
+</div>`;
 }
-function supplyPanel() {
-  const s = state.summary;
-  return `<aside class="panel supply"><h3>Supply</h3><div class="label">${s.shedMW > 0 ? "Priority-based load shedding" : "Capacity & distribution"}</div><div class="supply-stats"><div><div class="label">Generation capacity</div><strong class="mono">${num(s.sourceMW)}<small>MW</small></strong></div><div><div class="label">Demand</div><strong class="mono">${num(s.demandMW)}<small>MW</small></strong></div></div><div class="meter"><span style="width:${s.generationUsePercent}%"></span></div><div class="meter-notes mono"><span class="${s.shedMW > 0 ? "amber" : "green"}">${num(s.suppliedMW)} MW served</span><span class="${s.shedMW > 0 ? "red" : "muted"}">${num(s.shedMW > 0 ? s.shedMW : s.reserveMW)} MW ${s.shedMW > 0 ? "unmet" : "reserve"}</span></div><div class="consumer-header"><span>Consumers, highest priority first</span><span>MW</span></div><div class="consumer-list">${state.consumers.map((n) => `<div class="consumer-row"><span class="priority">${n.priority}</span><div><p class="consumer-name">${esc(n.name)}</p>${chip(statusLabel(n), n.status)}</div><span class="mw mono">${num(n.suppliedMW)}<br><span class="muted">/ ${num(n.demandMW)} MW</span></span></div>`).join("")}</div></aside>`;
+const clock24 = (t) => {
+  const h = Math.floor(((t % 86400) + 86400) % 86400 / 3600);
+  return `${String(h).padStart(2, "0")}:00`;
+};
+function forecastChart() {
+  const pts = state.forecast.points;
+  if (!pts.length) return "";
+  const W = 420, H = 150, L = 0, R = 360, T = 10, B = 120;
+  const vals = pts.map((p) => p.demandMW),
+    max = Math.max(...vals) * 1.04,
+    min = Math.min(...vals) * 0.9,
+    y = (v) => B - ((v - min) / Math.max(1e-6, max - min)) * (B - T),
+    x = (i) => L + (i / (pts.length - 1)) * (R - L);
+  let d = `M${x(0)},${y(vals[0])}`;
+  for (let i = 1; i < vals.length; i++) d += `H${x(i)}V${y(vals[i])}`;
+  // two peak hours, at least a quarter of the day apart
+  const edge = Math.max(1, Math.round(pts.length / 14));
+  const order = vals.map((v, i) => i).filter((i) => i >= edge && i < vals.length - edge).sort((a, b) => vals[b] - vals[a]);
+  const peaks = [order[0]];
+  for (const i of order) if (Math.abs(i - peaks[0]) > pts.length / 4) { peaks.push(i); break; }
+  const lowI = vals.indexOf(Math.min(...vals));
+  const bw = Math.max(24, (R - L) / 13);
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const ticks = [0, 1, 2, 3].map((k) => max - (k * (max - min)) / 3.4);
+  const xl = [0, 1, 2, 3, 4, 5].map((k) => Math.round((k * (pts.length - 1)) / 5));
+  return `<svg class="rate-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="24-hour demand forecast; the two peak hours are hatched">
+    <defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#1c1b1f"/><line x1="0" y1="0" x2="0" y2="5" stroke="#8d8a92" stroke-width="1.6"/></pattern></defs>
+    <line class="avg" x1="${L}" x2="${R}" y1="${y(avg)}" y2="${y(avg)}"/>
+    ${peaks.map((i) => `<rect x="${x(i) - bw / 2}" y="${y(vals[i])}" width="${bw}" height="${B - y(vals[i])}" fill="url(#hatch)" stroke="#bdbbc2" stroke-width="1"/><circle cx="${x(i) - bw / 2}" cy="${y(vals[i])}" r="2.6" fill="#fff"/><circle cx="${x(i) + bw / 2}" cy="${y(vals[i])}" r="2.6" fill="#fff"/>`).join("")}
+    <path class="step" d="${d}"/>
+    <circle cx="${x(lowI)}" cy="${y(vals[lowI])}" r="3.4" fill="#f5b400"/>
+    ${ticks.map((v) => `<text class="yl" x="${W}" y="${y(v) + 4}" text-anchor="end">${num(v, 0)}</text>`).join("")}
+    ${xl.map((i) => `<text class="xl" x="${Math.min(R - 10, Math.max(L + 18, x(i)))}" y="${H - 4}" text-anchor="middle">${clock24(pts[i].time)}</text>`).join("")}
+  </svg>`;
+}
+const supplyHistory = [];
+function recordHistory() {
+  if (!state) return;
+  const last = supplyHistory.at(-1);
+  if (last && last.time === state.time && last.mw === state.summary.suppliedMW) return;
+  if (last && state.time < last.time) supplyHistory.length = 0;
+  supplyHistory.push({ time: state.time, mw: state.summary.suppliedMW });
+  if (supplyHistory.length > 6) supplyHistory.shift();
+}
+function supplySpark() {
+  const h = supplyHistory.length > 1
+    ? supplyHistory
+    : [{ mw: state.before.suppliedMW }, { mw: state.summary.suppliedMW }];
+  const W = 200, H = 96, vals = h.map((p) => p.mw),
+    max = Math.max(...vals, state.summary.demandMW), min = Math.min(...vals) * 0.9,
+    x = (i) => 6 + (i / Math.max(1, vals.length - 1)) * (W - 12),
+    y = (v) => H - 8 - ((v - min) / Math.max(1e-6, max - min)) * (H - 20);
+  const grid = [0, 1, 2, 3].map((k) => `<line x1="${6 + k * 63}" x2="${6 + k * 63}" y1="2" y2="${H - 2}"/><line x1="6" x2="${W - 6}" y1="${4 + k * 29}" y2="${4 + k * 29}"/>`).join("");
+  return `<svg class="spark-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Supplied MW over the last ${vals.length} simulation updates">
+    <g class="sgrid">${grid}</g>
+    <polyline points="${vals.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>
+    ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${i === vals.length - 1 ? 4 : 2.6}" class="${i === vals.length - 1 ? "last" : ""}"/>`).join("")}
+  </svg>`;
+}
+function dayTicks() {
+  const frac = (((state.time % 86400) + 86400) % 86400) / 86400,
+    n = 40, at = Math.round(frac * (n - 1));
+  return `<div class="day-ticks" role="img" aria-label="Simulation time of day ${esc(state.clock)}">${Array.from({ length: n }, (_, i) => `<i class="${Math.abs(i - at) <= 1 ? "on" : ""}"></i>`).join("")}<span class="knob" style="left:${(at / (n - 1)) * 100}%"></span></div><div class="tick-labels"><span>12AM</span><span>11PM</span></div>`;
+}
+function gaugeSvg(pct) {
+  const p = Math.max(0, Math.min(100, pct)),
+    cx = 80, cy = 78, r = 62, a0 = 205, a1 = -25,
+    pt = (a, rr = r) => [cx + rr * Math.cos((a * Math.PI) / 180), cy - rr * Math.sin((a * Math.PI) / 180)];
+  let dots = "", ticks = "";
+  for (let k = 0; k <= 60; k++) {
+    const a = a0 + ((a1 - a0) * k) / 60, [x, y] = pt(a);
+    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.9"/>`;
+  }
+  const end = a0 + ((a1 - a0) * p) / 100;
+  for (let a = Math.max(end + 70, a0 + (a1 - a0) * 0.42); a >= end && p > 0; a -= 1.6) {
+    const [x1, y1] = pt(a, r - 1), [x2, y2] = pt(a, r + 9);
+    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  }
+  const [lx, ly] = pt(a0), [rx, ry] = pt(a1);
+  return `<svg class="gauge-svg" viewBox="0 0 160 112" role="img" aria-label="${num(p, 0)}% of generation capacity in use">
+    <g class="gdots">${dots}</g><g class="gticks">${ticks}</g>
+    <circle class="gend" cx="${lx}" cy="${ly}" r="7"/><text class="gendt" x="${lx}" y="${ly + 3}" text-anchor="middle">0</text>
+    <circle class="gend" cx="${rx}" cy="${ry}" r="7"/><text class="gendt" x="${rx}" y="${ry + 2.5}" text-anchor="middle" style="font-size:5.5px">100</text>
+    <text class="gval" x="${cx - 4}" y="${cy + 14}" text-anchor="middle">${num(p, 0)}</text><text class="gpct" x="${cx + 26}" y="${cy + 18}">%</text>
+  </svg>`;
+}
+function taskRows() {
+  const rows = [];
+  for (const r of state.repairs.filter((r) => r.status !== "COMPLETE").slice(0, 2))
+    rows.push({ icon: "pause", text: `Repair ${r.id}`, meta: r.due >= 0 ? `due ${clockOf(r.due)}` : "waiting", pill: r.status === "IN_PROGRESS" ? "In progress" : "Queued", tone: "warn" });
+  for (const e of state.events.slice().reverse()) {
+    if (rows.length >= 3) break;
+    const k = e.kind;
+    rows.push({
+      icon: k.includes("REPAIR") ? "check" : k.includes("FAULT") || k.includes("TRIP") ? "warning" : "spin",
+      text: e.message,
+      meta: e.clock.slice(0, 5),
+      pill: k.includes("REPAIR") ? "Done" : k.includes("FAULT") || k.includes("TRIP") ? "Fault" : k === "DEMAND_SPIKE" ? "Spike" : "Logged",
+      tone: k.includes("FAULT") || k.includes("TRIP") ? "bad" : "",
+    });
+  }
+  if (!rows.length) return '<p class="empty">No events yet. Inject a fault to start the story.</p>';
+  return rows.map((r) => `<div class="task"><span class="task-icon">${icon(r.icon)}</span><span class="task-text">${esc(r.text)}</span><span class="task-meta">${esc(r.meta)}</span><span class="pill small ${r.tone}">${r.pill}</span></div>`).join("");
+}
+function clockOf(seconds) {
+  const t = ((seconds % 86400) + 86400) % 86400;
+  return `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}`;
+}
+function shortName(name) {
+  const m = /^Residential Area (\d+)/.exec(name);
+  if (m) return `Res. ${m[1]}`;
+  return name.length <= 10 ? name : name.split(" ")[0];
+}
+function latencyCard() {
+  const before = new Map(state.before.consumers.map((n) => [n.id, n]));
+  const list = state.consumers.slice().sort((a, b) => a.priority - b.priority || b.demandMW - a.demandMW).slice(0, 6);
+  const fmt = (v) => `${v > 0.05 ? "+" : ""}${num(v)}`;
+  return `<article class="card latency">
+    <header><h3>Recompute time</h3><button class="arrow" data-inspector="Graph" aria-label="Open data structure inspector">${icon("arrowUp")}</button></header>
+    <div class="big">${num(state.summary.recomputeMs, 2)}<small>ms</small></div>
+    <div class="lat-grid" style="--cols:${list.length}">
+      <span class="lat-h">MW now</span>${list.map((n) => `<span class="lat-h">${esc(shortName(n.name))}</span>`).join("")}
+      <span class="lat-row"><span class="pill key">Supplied</span>${list.map((n) => `<span class="pill ${n.suppliedMW < n.demandMW - 0.05 ? "hl" : ""}">${num(n.suppliedMW)}</span>`).join("")}</span>
+      <span class="lat-row"><span class="pill key">Change</span>${list.map((n) => { const d = n.suppliedMW - (before.get(n.id)?.suppliedMW ?? n.suppliedMW); return `<span class="pill ${Math.abs(d) > 0.05 ? "hl" : ""}">${fmt(d)}</span>`; }).join("")}</span>
+    </div>
+  </article>`;
+}
+function demandCard() {
+  const pts = state.forecast.points,
+    idx = [0, 1, 2, 3, 4, 5].map((k) => Math.round((k * (pts.length - 1)) / 5)),
+    vals = idx.map((i) => pts[i]?.demandMW ?? 0),
+    max = Math.max(...vals), min = Math.min(...vals);
+  const step = Math.max(1, Math.floor(pts.length / 64));
+  const bars = pts.filter((_, i) => i % step === 0).slice(0, 64),
+    bmax = Math.max(...bars.map((p) => p.demandMW)), bmin = Math.min(...bars.map((p) => p.demandMW));
+  return `<article class="card spend">
+    <header><h3>Demand now</h3><button class="arrow" data-drawer="Demand" aria-label="Open 24-hour demand forecast">${icon("arrowUp")}</button></header>
+    <div class="big xl">${num(state.summary.demandMW)}<small>MW</small></div>
+    <div class="checkpoints">${vals.map((v, k) => { const prev = k ? vals[k - 1] : state.summary.demandMW, ch = ((v - prev) / Math.max(1e-6, prev)) * 100, up = ch > 0.05; return `<div class="cp" style="--lift:${max === min ? 0 : ((v - min) / (max - min)) * 26}px"><b>${num(v, 0)}</b><span class="${up ? "up" : ""}">${up ? "+" : ""}${num(ch, 0)}%</span><i class="${up ? "up" : ""}"></i><small>${clock24(pts[idx[k]].time)}</small></div>`; }).join("")}</div>
+    <div class="bar-strip" aria-hidden="true">${bars.map((p) => `<i style="height:${20 + ((p.demandMW - bmin) / Math.max(1e-6, bmax - bmin)) * 80}%"></i>`).join("")}</div>
+  </article>`;
 }
 const demoPositions = {
   P1: [60, 210],
@@ -272,8 +509,6 @@ function positions(nodes) {
 }
 function networkMap(mini = false, before = false) {
   const nodes = state.nodes;
-  if (!mini && !before && ui.view3d && nodes.length <= 100)
-    return `<div class="map map-3d"><canvas data-network-3d aria-label="Interactive physical 3D grid scene. Drag to rotate; click a building to inspect it."></canvas><div class="scene-hud"><span>Physical grid</span><b>${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW</b><small>${state.summary.failed ? `${state.summary.failed} asset${state.summary.failed > 1 ? "s" : ""} offline` : "All assets online"}</small></div><div class="scene-hint">Drag to rotate, scroll to zoom, click a building to inspect it</div></div>`;
   if (nodes.length > 100)
     return `<div class="map"><canvas data-network="${before ? "before" : "current"}" aria-label="Complete ${esc(state.dataset)} network canvas"></canvas><div class="large-map-note">Full topology. Use the simulation tools to pick a node or line.</div></div>`;
   const pos = positions(nodes),
@@ -361,86 +596,6 @@ function drawLargeMaps() {
     }
   });
 }
-function draw3dMaps() {
-  document.querySelectorAll("canvas[data-network-3d]").forEach((canvas) => {
-    const box = canvas.getBoundingClientRect(), scale = devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.floor(box.width * scale));
-    canvas.height = Math.max(1, Math.floor(box.height * scale));
-    const ctx = canvas.getContext("2d"), pos = positions(state.nodes);
-    let dragging = false, moved = false, last = null, points = [];
-    const color = (n) => n.failed || n.status === "DISCONNECTED" ? C.red : n.status === "LIMITED" ? C.amber : C.green;
-    const project = (n) => {
-      const p = pos.get(n.id) || [390, 235];
-      let x = (p[0] - 390) * 1.12, y = (p[1] - 235) * 1.12;
-      let z = n.type === "SOURCE" ? 46 : n.type === "JUNCTION" ? 10 + (n.island % 3) * 10 : -25;
-      const cy = Math.cos(scene3dCamera.yaw), sy = Math.sin(scene3dCamera.yaw);
-      const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
-      const cp = Math.cos(scene3dCamera.pitch), sp = Math.sin(scene3dCamera.pitch);
-      const y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
-      const factor = (560 / (760 + z2)) * scene3dCamera.zoom;
-      return { x: box.width / 2 + x1 * factor, y: box.height / 2 + y1 * factor, z: z2, factor };
-    };
-    const polygon = (pts, fill, stroke = "rgba(255,255,255,.22)") => { ctx.beginPath(); pts.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y)); ctx.closePath(); ctx.fillStyle=fill; ctx.fill(); ctx.strokeStyle=stroke; ctx.lineWidth=1; ctx.stroke(); };
-    const building = (n, p, now) => {
-      const s = Math.max(.72, p.factor) * 1.28, w = 25*s, h = 23*s, c = color(n), failed = n.failed || n.status === "DISCONNECTED";
-      ctx.save(); ctx.translate(p.x,p.y);
-      const base = failed ? "#2a1211" : "#1f1f1f";
-      if (n.type === "JUNCTION") {
-        ctx.strokeStyle = failed ? C.red : "#8a8a8a"; ctx.lineWidth=2*s;
-        ctx.beginPath(); ctx.moveTo(-w*.55,6*s); ctx.lineTo(0,-h*1.45); ctx.lineTo(w*.55,6*s); ctx.moveTo(-w*.38,-h*.68);ctx.lineTo(w*.38,-h*.68);ctx.moveTo(-w*.55,6*s);ctx.lineTo(w*.55,6*s);ctx.stroke();
-        ctx.fillStyle=c; ctx.beginPath();ctx.arc(0,-h*1.45,3*s,0,Math.PI*2);ctx.fill();
-      } else if (n.type === "SOURCE") {
-        polygon([[-w,-h*.1],[w,-h*.1],[w,h*.6],[-w,h*.6]], base); polygon([[-w,-h*.1],[0,-h*.72],[w,-h*.1]], "#333");
-        for (const x of [-w*.48,w*.38]) { ctx.fillStyle="#4a4a4a";ctx.fillRect(x,-h*1.05,7*s,h*.95);ctx.fillStyle="rgba(255,255,255,.12)";ctx.beginPath();ctx.arc(x+3*s,-h*1.16-(now/3500%1)*7*s,6*s,0,Math.PI*2);ctx.fill(); }
-        ctx.fillStyle=C.amber;ctx.font=`${17*s}px sans-serif`;ctx.textAlign="center";ctx.fillText("⚡",0,h*.32);
-      } else if (/hospital/i.test(n.name) || n.id.startsWith("H")) {
-        polygon([[-w,-h],[w,-h],[w,h*.6],[-w,h*.6]], failed ? "#2a1211" : "#d9d9d9", "#8a8a8a"); polygon([[-w,-h],[0,-h*1.42],[w,-h]], failed ? "#4a1c1a" : "#ececec");
-        ctx.fillStyle=C.red;ctx.fillRect(-3*s,-h*.77,6*s,17*s);ctx.fillRect(-8*s,-h*.25,16*s,6*s);
-      } else if (/industrial/i.test(n.name) || n.id.startsWith("I")) {
-        polygon([[-w,-h*.2],[w,-h*.2],[w,h*.6],[-w,h*.6]], base); polygon([[-w,-h*.2],[-w*.25,-h*.8],[0,-h*.2],[w*.25,-h*.8],[w,-h*.2]], "#333");
-        ctx.fillStyle=failed ? C.red : C.amber; for(let x=-w*.65;x<w*.7;x+=w*.5) ctx.fillRect(x,h*.05,w*.22,h*.18);
-      } else {
-        polygon([[-w*.78,-h*.45],[w*.78,-h*.45],[w*.78,h*.6],[-w*.78,h*.6]], base); polygon([[-w,-h*.45],[0,-h*1.05],[w,-h*.45]], failed ? "#4a1c1a" : "#3a3a3a");
-        ctx.fillStyle=failed ? "#2a1211" : C.amber;ctx.fillRect(-w*.23,h*.02,w*.28,h*.58);
-      }
-      if (failed) { ctx.strokeStyle=C.red;ctx.lineWidth=2*s;ctx.beginPath();ctx.moveTo(-w,-h*1.25);ctx.lineTo(w,h*.72);ctx.moveTo(w,-h*1.25);ctx.lineTo(-w,h*.72);ctx.stroke(); }
-      ctx.fillStyle=C.text;ctx.font=`${Math.max(10,11*s)}px Bahnschrift, sans-serif`;ctx.textAlign="center";ctx.textBaseline="alphabetic";ctx.fillText(n.type === "CONSUMER" ? n.name : n.id,0,h*.6+12*s);
-      ctx.restore();
-    };
-    const render = (now) => {
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.clearRect(0, 0, box.width, box.height);
-      const horizon = box.height * .56;
-      const sky = ctx.createLinearGradient(0,0,0,box.height);sky.addColorStop(0,"#000");sky.addColorStop(.55,"#0d0d0d");sky.addColorStop(.551,"#080808");sky.addColorStop(1,"#000");ctx.fillStyle=sky;ctx.fillRect(0,0,box.width,box.height);
-      ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
-      for (let i = -12; i <= 12; i++) { ctx.beginPath();ctx.moveTo(box.width/2+i*42, horizon);ctx.lineTo(box.width/2+i*110,box.height);ctx.stroke();ctx.beginPath();ctx.moveTo(0,horizon+i*17);ctx.lineTo(box.width,horizon+i*17);ctx.stroke(); }
-      const projected = new Map(state.nodes.map((n) => [n.id, project(n)]));
-      for (const e of state.edges) {
-        const a = projected.get(e.from), b = projected.get(e.to); if (!a || !b) continue;
-        const active = e.active, flow = Math.abs(e.flowMW) > 0.000001;
-        ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(a.x,a.y+5);ctx.lineTo(b.x,b.y+5);ctx.stroke();
-        ctx.strokeStyle = !active ? "rgba(240,82,77,.7)" : flow ? "rgba(236,236,236,.85)" : "rgba(90,90,90,.7)";
-        ctx.lineWidth = !active ? 1.4 : 1 + Math.min(3, Math.abs(e.flowMW) / Math.max(1, e.capacityMW) * 3);
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        if (active && flow) {
-          const t = ((now / 1350 + e.capacityMW * .017) % 1 + 1) % 1;
-          const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
-          const glow=ctx.createRadialGradient(px,py,0,px,py,8);glow.addColorStop(0,"#ffffff");glow.addColorStop(.3,"rgba(255,255,255,.6)");glow.addColorStop(1,"rgba(255,255,255,0)");ctx.fillStyle=glow;ctx.beginPath();ctx.arc(px,py,8,0,Math.PI*2);ctx.fill();
-        }
-      }
-      points = state.nodes.map((n) => ({ n, p: projected.get(n.id) })).sort((a,b) => a.p.z - b.p.z);
-      for (const { n, p } of points) building(n,p,now);
-      const repair = state.repairs.find((r)=>r.status==="IN_PROGRESS");
-      if (repair) { const n=state.nodes.find((x)=>x.id===repair.id); const p=n&&project(n); if(p){ctx.fillStyle=C.amber;ctx.fillRect(p.x+18*p.factor,p.y+5*p.factor,13,7);ctx.fillStyle="#182634";ctx.fillRect(p.x+21*p.factor,p.y+8*p.factor,6,3);ctx.fillText("Repair",p.x+25*p.factor,p.y+24*p.factor);} }
-      scene3dFrame = requestAnimationFrame(render);
-    };
-    canvas.addEventListener("pointerdown", (e) => { dragging = true; moved = false; last = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener("pointermove", (e) => { if (!dragging) return; const dx = e.clientX-last[0], dy = e.clientY-last[1]; if (Math.abs(dx)+Math.abs(dy)>2) moved=true; scene3dCamera.yaw += dx*.008; scene3dCamera.pitch = Math.max(-.2, Math.min(1.25, scene3dCamera.pitch + dy*.006)); last=[e.clientX,e.clientY]; });
-    canvas.addEventListener("pointerup", (e) => { dragging = false; if (moved) return; const r = canvas.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; const hit = points.slice().reverse().find(({p}) => Math.hypot(p.x-x,p.y-y) < 22*p.factor); if (hit) inspectNode(hit.n.id); });
-    canvas.addEventListener("wheel", (e) => { e.preventDefault(); scene3dCamera.zoom = Math.max(.7, Math.min(1.55, scene3dCamera.zoom - e.deltaY*.001)); }, { passive:false });
-    scene3dFrame = requestAnimationFrame(render);
-  });
-}
 function eventRows() {
   return state.events
     .slice()
@@ -468,27 +623,13 @@ function demandChart() {
         `${i ? "L" : "M"}${40 + ((p.time - start) / (end - start)) * 820},${91 - (p.demandMW / max) * 75}`,
     )
     .join(" ");
-  return `<svg class="chart" viewBox="0 0 900 120" role="img" aria-label="Backend 24-hour demand forecast in MW">${[0, 0.5, 1].map((t) => `<line class="gridline" x1="40" x2="860" y1="${91 - t * 75}" y2="${91 - t * 75}"/><text x="2" y="${95 - t * 75}">${num(max * t, 0)}</text>`).join("")}<path d="${path}" fill="none" stroke="#ececec" stroke-width="1.75"/>${points
+  return `<svg class="chart" viewBox="0 0 900 120" role="img" aria-label="Backend 24-hour demand forecast in MW">${[0, 0.5, 1].map((t) => `<line class="gridline" x1="40" x2="860" y1="${91 - t * 75}" y2="${91 - t * 75}"/><text x="2" y="${95 - t * 75}">${num(max * t, 0)}</text>`).join("")}<path d="${path}" fill="none" stroke="#d2fa02" stroke-width="1.75"/>${points
     .filter((_, i) => i % 6 === 0)
     .map(
       (p) =>
-        `<text x="${40 + ((p.time - start) / (end - start)) * 820}" y="113" text-anchor="middle">${esc(p.clock.slice(0, 5))}</text>`,
+        `<text x="${40 + ((p.time - start) / (end - start)) * 820}" y="113" text-anchor="middle">${clock24(p.time)}</text>`,
     )
     .join("")}</svg>`;
-}
-function lowerPanel() {
-  return `<section class="panel lower"><div class="tabs" role="tablist" aria-label="Simulation detail">${[
-    ["Timeline", "Event timeline"],
-    ["Demand", "24-hour demand"],
-    ["Repairs", "Repair queue"],
-  ]
-    .map(
-      ([key, title]) =>
-        `<button role="tab" aria-selected="${ui.bottom === key}" class="${ui.bottom === key ? "active" : ""}" data-bottom="${key}">${title}</button>`,
-    )
-    .join(
-      "",
-    )}<span class="right">${ui.bottom === "Demand" ? "Modelled from the hourly profile" : "Newest first"}</span></div><div class="timeline-body"><div class="event-list">${ui.bottom === "Timeline" ? eventRows() : ui.bottom === "Repairs" ? repairsView() : demandChart()}</div><div class="repair-preview">${ui.bottom === "Demand" ? `<div class="label">Forecast peak</div><p class="mono" style="font-size:23px">${num(state.forecast.peakMW)} MW</p><span class="small muted">at ${esc(state.forecast.peakClock)}, demand only</span><p class="small muted">Current regional spikes persist in this forecast.</p>` : `<div class="label">Repair queue</div>${repairsView()}`}</div></div></section>`;
 }
 function vulnerabilityPage() {
   const v = ui.vulnerability;
@@ -634,13 +775,15 @@ async function navigate(page) {
 }
 function closeModal() {
   ui.modal = null;
+  ui.drawer = null;
   $("#modal-root").innerHTML = "";
 }
-function dialog(title, body, action = "confirm-fault", label = "Inject fault") {
+function dialog(title, body, action = "confirm-fault", label = "Inject fault", tags = "") {
   ui.modal = action;
+  const danger = action === "confirm-fault" || action === "inspect-fail" || action === "inspect-edge-fail";
   $("#modal-root").innerHTML =
-    `<div class="dialog-overlay"><section class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${title}</h3><button class="quiet" data-action="close-modal" aria-label="Close dialog">${icon("close")}</button></header><div class="dialog-body">${body}<div class="dialog-actions"><button data-action="close-modal">Cancel</button><button class="${action === "confirm-fault" ? "danger" : "primary"}" data-action="${action}">${label}</button></div></div></section></div>`;
-  $("#modal-root select, #modal-root button")?.focus();
+    `<div class="dialog-overlay"><section class="approval" role="dialog" aria-modal="true" aria-label="${esc(title)}">${tags ? `<div class="tags">${tags}</div>` : ""}<header><h3>${title}</h3><button class="close" data-action="close-modal" aria-label="Close dialog">${icon("close")}</button></header><div class="dialog-body">${body}<div class="approval-actions"><button class="btn-reject" data-action="close-modal">${icon("close")} Cancel</button><button class="btn-approve" data-action="${action}">${danger ? icon("check") : ""} ${label}</button></div></div></section></div>`;
+  $("#modal-root select, #modal-root .btn-approve")?.focus();
 }
 function openFault(edge = false, id = null) {
   const list = edge
@@ -668,11 +811,23 @@ function openSpike() {
 function inspectNode(id) {
   const n = state.nodes.find((n) => n.id === id);
   if (!n) return;
+  const incident = state.edges.filter((e) => e.from === id || e.to === id),
+    through = incident.reduce((a, e) => a + Math.abs(e.flowMW), 0) / 2,
+    share = Math.min(100, (through / Math.max(1, state.summary.suppliedMW)) * 100),
+    level = share >= 60 ? "high" : share >= 25 ? "medium" : "low",
+    kind = n.type === "SOURCE" ? "Generation source" : n.type === "CONSUMER" ? "Consumer" : "Substation";
+  const tags = n.failed
+    ? '<span class="tag red"><i></i>Failed</span>'
+    : `<span class="tag lime"><i></i>Needs confirmation</span>${share >= 25 ? '<span class="tag red">High impact</span>' : ""}`;
   dialog(
-    esc(n.name),
-    `<p class="mono">${esc(n.id)}, ${n.type}, island ${n.island}</p><p>${n.type === "CONSUMER" ? `${num(n.suppliedMW)} / ${num(n.demandMW)} MW, ${esc(statusLabel(n))}` : n.type === "SOURCE" ? `${num(n.baseMW)} MW generation capacity` : n.failed ? "Failed substation" : "Operational substation"}</p><p class="muted small">Repairs are automatically queued after a fault.</p><input type="hidden" id="inspect-id" value="${esc(id)}">`,
+    n.failed ? `${esc(n.name)} is out of service` : `Fail ${esc(n.name)}`,
+    `<p class="meta">${kind} ${esc(n.id)}, ${n.island < 0 ? "isolated" : `island ${n.island}`}, ${incident.length} line${incident.length === 1 ? "" : "s"} connected</p>
+     <p>${n.type === "CONSUMER" ? `${num(n.suppliedMW)} of ${num(n.demandMW)} MW supplied. ${esc(statusLabel(n))}.` : n.type === "SOURCE" ? `${num(n.baseMW)} MW of generation capacity.` : n.failed ? "This substation is isolated. A crew repair is queued." : "Failing it isolates the node, reruns priority allocation and queues a crew repair."}</p>
+     <div class="conf-head"><span>Power flowing through this node</span><span>${num(share, 0)}%, ${level}</span></div><div class="conf"><span style="width:${share}%"></span></div>
+     <input type="hidden" id="inspect-id" value="${esc(id)}">`,
     n.failed ? "show-repairs" : "inspect-fail",
-    n.failed ? "View repair queue" : "Fail this node",
+    n.failed ? "View repair queue" : "Inject fault",
+    tags,
   );
 }
 function inspectEdge(id) {
@@ -761,6 +916,20 @@ function renderInspector(snapshot) {
     preventScroll: true,
   });
 }
+function renderDrawer() {
+  const tab = ui.drawer;
+  const body =
+    tab === "Timeline"
+      ? `<div class="event-list">${eventRows() || '<p class="empty">No events yet.</p>'}</div>`
+      : tab === "Repairs"
+        ? repairsView()
+        : `${demandChart()}<p class="small muted">Peak ${num(state.forecast.peakMW)} MW at ${esc(state.forecast.peakClock)}. Current regional spikes persist in this forecast.</p>`;
+  const focused = document.activeElement?.dataset?.drawer;
+  $("#modal-root").innerHTML =
+    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Simulation detail"><header><div><h3>Simulation detail</h3><p class="small muted" style="margin:6px 0 0">Live from the C engine at ${esc(state.clock)}</p></div><button class="close" data-action="close-drawer" aria-label="Close">${icon("close")}</button></header><div class="tabs">${[["Timeline", "Event timeline"], ["Demand", "24-hour demand"], ["Repairs", "Repair queue"]].map(([k, t]) => `<button data-drawer="${k}" class="${k === tab ? "active" : ""}">${t}</button>`).join("")}</div><div class="panel-body">${body}</div></aside></div>`;
+  const target = focused && $(`#modal-root [data-drawer="${focused}"]`);
+  (target || $('#modal-root [data-action="close-drawer"]'))?.focus({ preventScroll: true });
+}
 function download(name, text, type = "application/json") {
   const url = URL.createObjectURL(new Blob([text], { type })),
     a = document.createElement("a");
@@ -779,20 +948,44 @@ function downloadCsv(name, rows) {
 }
 
 document.addEventListener("click", async (e) => {
+  if (ui.menu && !e.target.closest(".menu-root")) {
+    ui.menu = null;
+    render();
+  }
   const button = e.target.closest("button,[data-node],[data-edge]");
   if (!button) return;
+  if (button.dataset.menu) {
+    ui.menu = ui.menu === button.dataset.menu ? null : button.dataset.menu;
+    render();
+    return;
+  }
+  if (button.closest(".menu")) {
+    // picking an item closes the menu now, not at the next render
+    ui.menu = null;
+    button.closest(".menu").remove();
+    document.querySelectorAll('[data-menu][aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+  if (button.dataset.drawer) {
+    ui.inspector = null;
+    ui.drawer = button.dataset.drawer;
+    renderDrawer();
+    return;
+  }
+  if (button.dataset.city) {
+    if (button.dataset.city === "in") city?.zoom(1.18);
+    else if (button.dataset.city === "out") city?.zoom(1 / 1.18);
+    else city?.recenter();
+    return;
+  }
   if (button.dataset.page) {
     closeModal();
     ui.inspector = null;
     await navigate(button.dataset.page);
     return;
   }
-  if (button.dataset.bottom) {
-    ui.bottom = button.dataset.bottom;
-    render();
-    return;
-  }
   if (button.dataset.inspector) {
+    ui.drawer = null;
+    ui.menu = null;
     ui.inspector = button.dataset.inspector;
     await loadInspector();
     return;
@@ -826,7 +1019,7 @@ document.addEventListener("click", async (e) => {
     if (tool === "node" || tool === "edge") openFault(tool === "edge");
     else if (tool === "spike") openSpike();
     else {
-      ui.bottom = "Repairs";
+      ui.drawer = "Repairs";
       render();
     }
     return;
@@ -836,16 +1029,11 @@ document.addEventListener("click", async (e) => {
     await mutate("play", { playing: action === "play" });
   else if (action === "step") await mutate("step");
   else if (action === "reset") await mutate("reset");
-  else if (action === "toggle-3d") {
-    ui.view3d = !ui.view3d;
-    render();
-  }
   else if (action === "demo") {
     ui.page = "Simulator";
-    ui.bottom = "Timeline";
     await mutate("demo");
   } else if (action === "sample") await mutate("setup", { dataset: "demo" });
-  else if (action === "close-modal") closeModal();
+  else if (action === "close-modal" || action === "close-drawer") closeModal();
   else if (action === "close-inspector") {
     ui.inspector = null;
     closeModal();
@@ -862,7 +1050,7 @@ document.addEventListener("click", async (e) => {
   else if (action === "show-repairs") {
     closeModal();
     ui.page = "Simulator";
-    ui.bottom = "Repairs";
+    ui.drawer = "Repairs";
     render();
   } else if (action === "spike")
     await mutate("spike", {
@@ -967,6 +1155,10 @@ document.addEventListener("change", async (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     ui.inspector = null;
+    if (ui.menu) {
+      ui.menu = null;
+      render();
+    }
     closeModal();
   }
   if (
@@ -1006,6 +1198,7 @@ async function refresh() {
     const structuresChanged = state && next.revision !== state.revision;
     state = next;
     connected = true;
+    recordHistory();
     if (changed) render();
     if (structuresChanged) {
       ui.vulnerability = null;

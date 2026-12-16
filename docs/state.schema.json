@@ -274,6 +274,13 @@
         "generationUsePercent": {
           "type": "number",
           "minimum": 0
+        },
+        "cascadeThresholdPercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cascadeEnabled": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -288,7 +295,9 @@
         "coveragePercent",
         "recomputeMs",
         "reserveMW",
-        "generationUsePercent"
+        "generationUsePercent",
+        "cascadeThresholdPercent",
+        "cascadeEnabled"
       ],
       "additionalProperties": false
     },
