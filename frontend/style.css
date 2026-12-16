@@ -683,8 +683,9 @@ button:disabled {
 }
 .ov-left {
   grid-row: 1 / span 2;
-  align-self: start;
-  margin-top: 54px;
+  /* runs from just under the nav bar to the bottom of the page */
+  align-self: stretch;
+  margin-top: 8px;
   background: var(--group);
   border: 1px solid #1b1a1e;
   border-radius: 22px;
@@ -2725,4 +2726,78 @@ tbody tr:hover {
   width: 15px;
   height: 15px;
   stroke-width: 2.1;
+}
+
+/* the live events card takes whatever height the left column has left */
+.ov-left .card.tasks {
+  flex: 1;
+}
+
+/* ---------- building names (eye toggle) ---------- */
+.ov-eye {
+  position: absolute;
+  top: 8px;
+  right: 2px;
+  pointer-events: auto;
+  background: rgba(30, 29, 35, 0.8);
+  border-color: #3a3940;
+  color: var(--soft);
+}
+.ov-eye.on {
+  color: var(--lime);
+  border-color: rgba(210, 250, 2, 0.45);
+}
+.city-names {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.city-names > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.city-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  background: rgba(22, 21, 28, 0.78);
+  border: 1px solid var(--glass-line);
+  backdrop-filter: blur(8px);
+  color: #e9e6ef;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.city-name:hover {
+  border-color: #5a5763;
+}
+.city-name i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b9a9ff;
+  flex: none;
+}
+.city-name.green i {
+  background: var(--green);
+}
+.city-name.lime i {
+  background: var(--lime);
+}
+.city-name.red i {
+  background: var(--red);
+}
+.city-stem {
+  overflow: visible;
+  margin: -1px 0 0 -1px;
+}
+.city-stem line {
+  stroke: rgba(233, 230, 239, 0.32);
+  stroke-width: 1;
 }

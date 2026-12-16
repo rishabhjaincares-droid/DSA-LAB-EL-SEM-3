@@ -180,7 +180,9 @@ export function createCity(host, { onSelect } = {}) {
 
   const camera = new THREE.PerspectiveCamera(26, 1, 1, 600);
   const target = new THREE.Vector3(0, 0, 0);
-  const view = { zoom: 1.6, goal: 1.6, fit: 1.6, user: 1 };
+  // the city opens two "zoom out" steps back from the tight fit (two clicks of the − button)
+  const DEFAULT_USER = 1 / (1.18 * 1.18);
+  const view = { zoom: 1.6, goal: 1.6, fit: 1.6, user: DEFAULT_USER };
   const placeCamera = () => {
     const d = 150 / view.zoom;
     camera.position.set(target.x + d * 0.66, d * 0.64, target.z + d * 0.66);
@@ -575,14 +577,85 @@ export function createCity(host, { onSelect } = {}) {
   }
 
   // ---------- HTML labels pinned to towers ----------
+  let labelHtml = "", nameHtml = "", names = [];
+  const nameLayer = document.createElement("div");
+  nameLayer.className = "city-names";
+  overlay.before(nameLayer);
   function setLabels(list) {
     labels = list;
-    overlay.innerHTML = list
+    const html = list
       .map(
         (l, i) =>
           `<div class="city-marker ${l.tone}" data-i="${i}"><i></i></div><svg class="city-leader" data-i="${i}"><line x1="0" y1="0" x2="0" y2="0"/></svg><button class="city-label ${l.tone}" data-node="${l.id}" data-i="${i}"><span class="city-label-title">${l.icon}${l.title}</span><span class="city-label-sub">${l.sub}</span></button>`,
       )
       .join("");
+    // rebuild only when something changed, so labels don't fade out and back in every refresh
+    if (html !== labelHtml) overlay.innerHTML = labelHtml = html;
+  }
+  // Small name tags for every building (eye toggle). Placed after the status labels,
+  // stacked upward when they would touch anything, and hidden if no clear spot exists.
+  function setNames(list) {
+    names = list;
+    const html = list.map((n, i) => `<svg class="city-stem" data-n="${i}"><line/></svg><button class="city-name ${n.tone}" data-node="${n.id}" data-n="${i}" title="${n.title}"><i></i>${n.title}</button>`).join("");
+    if (html === nameHtml) return;
+    nameLayer.innerHTML = nameHtml = html;
+    names.forEach((n, i) => {
+      const b = nameLayer.querySelector(`.city-name[data-n="${i}"]`);
+      n.el = b;
+      n.stem = nameLayer.querySelector(`.city-stem[data-n="${i}"]`);
+      n.w = b.offsetWidth;
+      n.h = b.offsetHeight;
+    });
+  }
+  document.fonts?.ready.then(() => names.forEach((n) => n.el && ((n.w = n.el.offsetWidth), (n.h = n.el.offsetHeight))));
+  function placeNames(placed, w, h) {
+    for (const n of names) {
+      const t = towers.get(n.id);
+      if (!t || !n.el) continue;
+      if (!n.w) (n.w = n.el.offsetWidth), (n.h = n.el.offsetHeight);
+      tmp.set(t.group.position.x, t.height * Math.min(1, intro * 1.2), t.group.position.z).project(camera);
+      const x = (tmp.x * 0.5 + 0.5) * w, y = (-tmp.y * 0.5 + 0.5) * h;
+      let spot = null;
+      if (tmp.z < 1 && x > 12 && x < w - 12 && y > 150 && y < h - 290) {
+        const hits = (r, pad) => placed.some((o) => r.x < o.x + o.w + pad && r.x + r.w + pad > o.x && r.y < o.y + o.h + pad && r.y + r.h + pad > o.y);
+        // try straight above the roof first, then beside it, climbing a row at a time
+        search: for (let level = 0; level < 7; level++) {
+          const rise = level * (n.h + 6);
+          const candidates = [
+            { x: x - n.w / 2, y: y - 10 - n.h - rise, ax: x, ay: 0 },
+            { x: x + 14, y: y - n.h / 2 - rise, ax: 0, ay: 0.5 },
+            { x: x - 14 - n.w, y: y - n.h / 2 - rise, ax: 1, ay: 0.5 },
+          ];
+          for (const c of candidates) {
+            const lx = Math.max(12, Math.min(w - 12 - n.w, c.x)), ly = c.y;
+            if (ly < 140 || ly + n.h > h - 290) continue;
+            const tag = { x: lx, y: ly, w: n.w, h: n.h };
+            // where the thin line meets the tag: bottom centre (above) or the near side (beside)
+            const ex = c.ay === 0 ? Math.max(lx + 8, Math.min(lx + n.w - 8, x)) : lx + c.ax * n.w,
+              ey = c.ay === 0 ? ly + n.h : ly + n.h / 2;
+            const line = { x: Math.min(x, ex), y: Math.min(y, ey), w: Math.max(2, Math.abs(ex - x)), h: Math.max(2, Math.abs(ey - y)) };
+            if (hits(tag, 5) || hits(line, 1)) continue;
+            spot = { tag, line, ex, ey };
+            break search;
+          }
+        }
+      }
+      const show = !!spot && intro > 0.85;
+      n.el.style.opacity = n.stem.style.opacity = show ? 1 : 0;
+      n.el.style.pointerEvents = show ? "auto" : "none";
+      if (!spot) continue;
+      placed.push(spot.tag, spot.line);
+      n.el.style.transform = `translate(${spot.tag.x}px, ${spot.tag.y}px)`;
+      const lx = Math.min(x, spot.ex), ly = Math.min(y, spot.ey);
+      n.stem.style.transform = `translate(${lx}px, ${ly}px)`;
+      n.stem.setAttribute("width", Math.abs(spot.ex - x) + 2);
+      n.stem.setAttribute("height", Math.abs(spot.ey - y) + 2);
+      const ln = n.stem.firstChild;
+      ln.setAttribute("x1", x - lx + 1);
+      ln.setAttribute("y1", y - ly + 1);
+      ln.setAttribute("x2", spot.ex - lx + 1);
+      ln.setAttribute("y2", spot.ey - ly + 1);
+    }
   }
   const tmp = new THREE.Vector3(),
     m4 = new THREE.Matrix4();
@@ -607,6 +680,7 @@ export function createCity(host, { onSelect } = {}) {
           if (lx < o.x + o.w + 8 && lx + b.offsetWidth + 8 > o.x && ly < o.y + o.h + 8 && ly + b.offsetHeight + 8 > o.y)
             ly = o.y + o.h + 10;
       placed.push({ x: lx, y: ly, w: b.offsetWidth, h: b.offsetHeight });
+      if (visible) placed.push({ x: x - 9, y: y - 9, w: 18, h: 18 });
       m.style.transform = `translate(${x}px, ${y}px)`;
       b.style.transform = `translate(${lx}px, ${ly}px)`;
       const bx = left ? lx + b.offsetWidth : lx, by = ly + b.offsetHeight / 2;
@@ -620,6 +694,7 @@ export function createCity(host, { onSelect } = {}) {
       line.setAttribute("y2", y <= by ? Math.abs(by - y) + 1 : 1);
       for (const el of [m, b, s]) el.style.opacity = visible && intro > 0.85 ? 1 : 0;
     });
+    placeNames(placed, w, h);
   }
 
   // ---------- frame loop ----------
@@ -734,7 +809,7 @@ export function createCity(host, { onSelect } = {}) {
   });
 
   return {
-    update(state, positions, nextLabels) {
+    update(state, positions, nextLabels, nextNames = []) {
       const sig = `${state.dataset}|${state.nodes.map((n) => n.id).join(",")}|${state.edges.length}`;
       if (sig !== signature) {
         signature = sig;
@@ -744,13 +819,14 @@ export function createCity(host, { onSelect } = {}) {
       }
       applyState(state);
       setLabels(nextLabels);
+      setNames(nextNames);
     },
     zoom(f) {
       view.user = Math.max(0.6, Math.min(2.5, view.user * f));
       view.goal = view.fit * view.user;
     },
     recenter() {
-      view.user = 1;
+      view.user = DEFAULT_USER;
       view.goal = view.fit;
     },
     show(on) {

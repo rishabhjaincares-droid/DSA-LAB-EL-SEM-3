@@ -210,7 +210,9 @@ export function createCounter({
 
   const frame = (now) => {
     e.raf = 0;
-    const elapsed = clamp((now - e.last) / 1000, 0, 1 / 20);
+    // the original caps a frame at 1/20 s; on a slow frame rate (software WebGL) that
+    // stretches a roll over many seconds, so allow up to 0.25 s (still sub-stepped at 240 Hz)
+    const elapsed = clamp((now - e.last) / 1000, 0, 0.25);
     e.last = now;
     const reduced = reducedMotion();
     const omega = TAU / s.duration, zeta = 1 - s.bounce, presence = TAU / (s.duration * 0.85);

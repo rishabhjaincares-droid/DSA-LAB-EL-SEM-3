@@ -15,6 +15,7 @@ const num = (n, digits = 1) =>
   Number(n).toLocaleString("en-US", { maximumFractionDigits: digits });
 const ui = {
   page: "Simulator",
+  names: false,
   inspector: null,
   vulnerable: false,
   selected: null,
@@ -56,6 +57,8 @@ const paths = {
   inspect: "M4 4h16v16H4zM9 4v16M9 10h11",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   check: "m5 12 4 4L19 6",
+  eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
+  eyeOff: "M3 3l18 18M10.6 5.1Q11.3 5 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2",
   bell: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2 2 0 0 0 4 0",
   arrowUp: "M7 17 17 7M9 7h8v8",
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
@@ -299,7 +302,8 @@ function updateCity(visible) {
   if (!city) return;
   // a 3D problem must never take the dashboard (or the connection status) down with it
   try {
-    city.update(state, positions(state.nodes), cityLabels());
+    const labels = cityLabels();
+    city.update(state, positions(state.nodes), labels, ui.names ? cityNames(labels) : []);
     city.show(true);
   } catch (error) {
     console.error("GridGuard city update failed:", error);
@@ -329,6 +333,22 @@ function cityLabels() {
   const source = state.nodes.find((n) => n.type === "SOURCE");
   if (out.length < 3 && source) add(source, "green", "check", `${num(state.summary.suppliedMW)} of ${num(source.baseMW)} MW generating`);
   return out;
+}
+// Every building except the small feeder stubs, most important first, skipping
+// the ones that already carry a status label. The city drops any that can't fit cleanly.
+function cityNames(labels) {
+  const labelled = new Set(labels.map((l) => l.id)),
+    consumer = new Map(state.consumers.map((c) => [c.id, c]));
+  const rank = (n) => (n.type === "CONSUMER" ? consumer.get(n.id)?.priority ?? 9 : n.type === "SOURCE" ? 0 : 10);
+  return state.nodes
+    .filter((n) => !labelled.has(n.id) && !(n.type === "JUNCTION" && /^J/.test(n.id)))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 60)
+    .map((n) => {
+      const c = consumer.get(n.id);
+      const tone = n.failed || c?.status === "DISCONNECTED" ? "red" : c?.status === "LIMITED" ? "lime" : n.type === "SOURCE" ? "green" : "";
+      return { id: n.id, title: esc(n.name), tone };
+    });
 }
 function footer() {
   return `<footer class="footer"><span><strong>GridGuard</strong>, ${esc(datasetName())} with ${num(state.summary.nodes, 0)} nodes and ${num(state.summary.edges, 0)} lines</span><span>${num(state.summary.sourceMW)} MW generation, ${num(state.summary.demandMW)} MW demand, last recompute ${num(state.summary.recomputeMs, 2)} ms</span></footer>`;
@@ -407,6 +427,7 @@ function dashboard() {
       <span class="glass-chip">${icon("grid")} Grid city <i class="live-dot"></i><span class="live">${state.playing ? "Live" : "Paused"}</span><span class="chip-clock">${esc(state.clock)}</span></span>
       <div class="menu-root"><button class="glass-chip" data-menu="inject" aria-haspopup="true" aria-expanded="${ui.menu === "inject"}">${icon("fault")} Inject event ${icon("down", "caret")}</button>${ui.menu === "inject" ? injectMenu() : ""}</div>
     </div>
+    <button class="round ov-eye${ui.names ? " on" : ""}" data-action="toggle-names" aria-pressed="${ui.names}" aria-label="${ui.names ? "Hide building names" : "Show all building names"}" title="${ui.names ? "Hide building names" : "Show all building names"}">${icon(ui.names ? "eye" : "eyeOff")}</button>
     <div class="ov-zoom"><button class="round" data-city="in" aria-label="Zoom in">${icon("plus")}</button><button class="round" data-city="center" aria-label="Reset view">${icon("target")}</button><button class="round" data-city="out" aria-label="Zoom out">${icon("minus")}</button></div>
     <div class="ov-legend"><span>Tower height = MW demand</span><span>Light lines = live power flow</span></div>
   </section>
@@ -520,7 +541,7 @@ function taskRows() {
   }
   state.events.forEach((e, i) => (e.seq = i));
   for (const e of state.events.slice().reverse()) {
-    if (rows.length >= 3) break;
+    if (rows.length >= 5) break;
     const k = e.kind,
       fault = k.includes("FAULT") || k.includes("TRIP");
     let key = `event-${e.seq}-${k}`;
@@ -1170,7 +1191,10 @@ document.addEventListener("click", async (e) => {
     ui.page = "Simulator";
     await mutate("demo");
   } else if (action === "sample") await mutate("setup", { dataset: "demo" });
-  else if (action === "close-modal" || action === "close-drawer") closeModal();
+  else if (action === "toggle-names") {
+    ui.names = !ui.names;
+    render();
+  } else if (action === "close-modal" || action === "close-drawer") closeModal();
   else if (action === "close-inspector") {
     ui.inspector = null;
     closeModal();
