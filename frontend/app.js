@@ -1,6 +1,7 @@
 // Rendering, interaction and HTTP only. All simulation state is owned by C.
 import { createCity } from "/city.js";
 import { createGooeyNav } from "/gooey-nav.js";
+import { createCounter, createHoldButton, createStatusMark } from "/bits.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -152,6 +153,44 @@ const PAGES = [
   ["System states", "System states"],
 ];
 let gooey = null;
+// Patch the live DOM to match new HTML instead of replacing it, so unchanged
+// elements (glass chips, pills, charts) are never re-created and never flash.
+function morph(target, html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  patchChildren(target, tpl.content);
+}
+const nodeKey = (n) =>
+  n.nodeType !== 1 ? "" : n.dataset.counter != null ? `c:${n.dataset.counter}` : n.dataset.liveCounter != null ? `c:${n.dataset.liveCounter}` : n.id ? `#${n.id}` : "";
+function patchChildren(from, to) {
+  const before = [...from.childNodes],
+    after = [...to.childNodes];
+  after.forEach((next, i) => {
+    const cur = before[i];
+    if (!cur) from.appendChild(next);
+    else if (cur.nodeType !== next.nodeType || cur.nodeName !== next.nodeName || nodeKey(cur) !== nodeKey(next)) from.replaceChild(next, cur);
+    else if (cur.nodeType !== 1) {
+      if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue;
+    } else if (cur.dataset.liveCounter != null) counters.get(cur.dataset.liveCounter)?.set(Number(next.dataset.value));
+    else patchElement(cur, next);
+  });
+  for (let i = after.length; i < before.length; i++) before[i].remove();
+}
+function patchElement(el, next) {
+  for (const { name } of [...el.attributes]) if (!next.hasAttribute(name)) el.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  // a status mark's child is its persistent glyph; mountLive keeps it in place
+  if (el.dataset.mark == null) patchChildren(el, next);
+  const tag = el.tagName;
+  if (el === document.activeElement || el.type === "file") return;
+  if (tag === "INPUT") {
+    if (el.type === "checkbox" || el.type === "radio") el.checked = next.hasAttribute("checked");
+    else el.value = next.getAttribute("value") ?? "";
+  } else if (tag === "SELECT") {
+    const chosen = [...el.options].find((o) => o.hasAttribute("selected"));
+    if (chosen) el.value = chosen.value;
+  }
+}
 function renderHeader() {
   if (!state || !$("#topbar")) return;
   const alert = state.summary.shedMW > 0 || state.summary.failed > 0;
@@ -169,11 +208,11 @@ function renderHeader() {
   }
   const pageIndex = PAGES.findIndex(([key]) => key === ui.page);
   if (pageIndex >= 0) gooey.go(pageIndex);
-  $("#topbar .nav-round").innerHTML = `
+  morph($("#topbar .nav-round"), `
       <button class="round" data-action="${state.playing ? "pause" : "play"}" aria-label="${state.playing ? "Pause simulation" : "Play simulation"}" title="${state.playing ? "Pause" : "Play"}" ${ui.busy ? "disabled" : ""}>${icon(state.playing ? "pause" : "play")}</button>
       <button class="round" data-action="step" aria-label="Process next event" title="Step to next event" ${ui.busy ? "disabled" : ""}>${icon("step")}</button>
       <button class="round" data-drawer="Timeline" aria-label="Open event timeline" title="Event timeline">${icon("bell")}${alert ? '<i class="badge"></i>' : ""}</button>
-      <div class="menu-root"><button class="round avatar" data-menu="more" aria-haspopup="true" aria-expanded="${ui.menu === "more"}" aria-label="Simulation menu">${logo()}</button>${ui.menu === "more" ? moreMenu() : ""}</div>`;
+      <div class="menu-root"><button class="round avatar" data-menu="more" aria-haspopup="true" aria-expanded="${ui.menu === "more"}" aria-label="Simulation menu">${logo()}</button>${ui.menu === "more" ? moreMenu() : ""}</div>`);
 }
 function moreMenu() {
   return `<div class="menu right" role="menu">
@@ -218,12 +257,15 @@ function render() {
           : ui.page === "Comparison"
             ? comparisonPage()
             : systemPage();
-  $("#workspace").innerHTML =
+  morph(
+    $("#workspace"),
     (!connected
       ? '<div class="error-banner">Connection lost. Showing the last backend snapshot. <button data-action="retry">Reconnect</button></div>'
       : "") +
     page +
-    (overview ? "" : footer());
+    (overview ? "" : footer()),
+  );
+  mountLive($("#workspace"));
   drawLargeMaps();
   updateCity(overview);
   if (ui.drawer) renderDrawer();
@@ -294,6 +336,35 @@ function footer() {
 function heading(title, text, extra = "") {
   return `<div class="page-heading"><div><h2>${title}</h2><p>${text}</p></div>${extra || `<div class="meta">${esc(datasetName())}, ${esc(state.scenario).toLowerCase()} scenario<br>Snapshot at ${esc(state.clock)}</div>`}</div>`;
 }
+// React Bits pieces own persistent elements. The page HTML is rebuilt every second,
+// so render() leaves placeholders and these move the same live element back in.
+const counters = new Map();
+const marks = new Map();
+function counter(key, value, digits = 1) {
+  return `<span data-counter="${key}" data-value="${value}" data-digits="${digits}">${num(value, digits)}</span>`;
+}
+function mountLive(root) {
+  root.querySelectorAll("[data-counter]").forEach((slot) => {
+    const key = slot.dataset.counter, value = Number(slot.dataset.value), digits = Number(slot.dataset.digits);
+    let c = counters.get(key);
+    if (!c) {
+      counters.set(key, (c = createCounter({ value, format: { maximumFractionDigits: digits } })));
+      c.el.dataset.liveCounter = key;
+    }
+    slot.replaceWith(c.el);
+    c.set(value);
+  });
+  const seen = new Set();
+  root.querySelectorAll("[data-mark]").forEach((slot) => {
+    const key = slot.dataset.mark, status = slot.dataset.status, progress = slot.dataset.progress === "" ? undefined : Number(slot.dataset.progress);
+    seen.add(key);
+    let m = marks.get(key);
+    if (!m) marks.set(key, (m = createStatusMark({ status, progress, size: 18, strokeWidth: 2, doneColor: "#3ea74d", errorColor: "#e5484d" })));
+    if (slot.firstElementChild !== m.el) slot.replaceChildren(m.el);
+    m.set(status, progress);
+  });
+  if (root.querySelector(".card.tasks")) for (const key of marks.keys()) if (!seen.has(key)) marks.delete(key);
+}
 function dashboard() {
   const s = state.summary,
     supplied = state.consumers.filter((n) => n.status === "RESTORED").length,
@@ -303,12 +374,12 @@ function dashboard() {
   <section class="ov-left" aria-label="Grid status">
     <div class="seg${s.nodes > 999 || s.edges > 999 ? " compact" : ""}"><span class="lead"><b>${num(s.nodes, 0)}</b> Nodes</span><span><b>${num(s.edges, 0)}</b> Lines</span><span><b>${num(state.consumers.length, 0)}</b> Consumers</span><span><b>${num(sources, 0)}</b> ${sources === 1 ? "Source" : "Sources"}</span></div>
     <div class="ov-tiles">
-      <div class="tile"><span class="tile-icon ok">${icon("check")}</span><span class="tile-label">Supplied</span><strong class="${supplied > 999 ? "long" : ""}">${num(supplied, 0)}</strong></div>
-      <div class="tile"><span class="tile-icon bad">${icon("warning")}</span><span class="tile-label">Disrupted</span><strong class="${disrupted > 999 ? "long" : ""}">${num(disrupted, 0)}</strong></div>
+      <div class="tile"><span class="tile-icon ok">${icon("check")}</span><span class="tile-label">Supplied</span><strong class="${supplied > 999 ? "long" : ""}">${counter("supplied", supplied, 0)}</strong></div>
+      <div class="tile"><span class="tile-icon bad">${icon("warning")}</span><span class="tile-label">Disrupted</span><strong class="${disrupted > 999 ? "long" : ""}">${counter("disrupted", disrupted, 0)}</strong></div>
     </div>
     <article class="card rate">
       <header><h3>Demand served</h3><button class="arrow" data-drawer="Demand" aria-label="Open 24-hour demand forecast">${icon("arrowUp")}</button></header>
-      <div class="big">${num(s.coveragePercent)}<small>%</small></div>
+      <div class="big">${counter("coverage", s.coveragePercent)}<small>%</small></div>
       ${forecastChart()}
     </article>
     <div class="ov-pair">
@@ -433,21 +504,43 @@ function gaugeSvg(pct) {
 }
 function taskRows() {
   const rows = [];
-  for (const r of state.repairs.filter((r) => r.status !== "COMPLETE").slice(0, 2))
-    rows.push({ icon: "pause", text: `Repair ${r.id}`, meta: r.due >= 0 ? `due ${clockOf(r.due)}` : "waiting", pill: r.status === "IN_PROGRESS" ? "In progress" : "Queued", tone: "warn" });
+  // a repair keeps one status mark from queued, through its progress arc, to the restored tick
+  const repairKey = (r) => `repair-${r.id}-${r.start}`;
+  for (const r of state.repairs.filter((r) => r.status !== "COMPLETE").slice(0, 2)) {
+    const running = r.status === "IN_PROGRESS" && r.due > r.start;
+    rows.push({
+      key: repairKey(r),
+      status: running ? "running" : "pending",
+      progress: running ? Math.min(1, Math.max(0, (state.time - r.start) / (r.due - r.start))) : "",
+      text: `Repair ${r.id}`,
+      meta: r.due >= 0 ? `due ${clockOf(r.due)}` : "waiting",
+      pill: running ? "In progress" : "Queued",
+      tone: "warn",
+    });
+  }
+  state.events.forEach((e, i) => (e.seq = i));
   for (const e of state.events.slice().reverse()) {
     if (rows.length >= 3) break;
-    const k = e.kind;
+    const k = e.kind,
+      fault = k.includes("FAULT") || k.includes("TRIP");
+    let key = `event-${e.seq}-${k}`;
+    if (k === "REPAIR_COMPLETE") {
+      const id = e.message.split(" ")[0];
+      const r = state.repairs.filter((r) => r.id === id && r.status === "COMPLETE" && Math.abs(r.due - e.time) < 1).at(-1);
+      if (r) key = repairKey(r);
+    }
     rows.push({
-      icon: k.includes("REPAIR") ? "check" : k.includes("FAULT") || k.includes("TRIP") ? "warning" : "spin",
+      key,
+      status: fault ? "failed" : k.includes("REPAIR") ? "done" : "pending",
+      progress: "",
       text: e.message,
       meta: e.clock.slice(0, 5),
-      pill: k.includes("REPAIR") ? "Done" : k.includes("FAULT") || k.includes("TRIP") ? "Fault" : k === "DEMAND_SPIKE" ? "Spike" : "Logged",
-      tone: k.includes("FAULT") || k.includes("TRIP") ? "bad" : "",
+      pill: k.includes("REPAIR") ? "Done" : fault ? "Fault" : k === "DEMAND_SPIKE" ? "Spike" : "Logged",
+      tone: fault ? "bad" : "",
     });
   }
   if (!rows.length) return '<p class="empty">No events yet. Inject a fault to start the story.</p>';
-  return rows.map((r) => `<div class="task"><span class="task-icon">${icon(r.icon)}</span><span class="task-text">${esc(r.text)}</span><span class="task-meta">${esc(r.meta)}</span><span class="pill small ${r.tone}">${r.pill}</span></div>`).join("");
+  return rows.map((r) => `<div class="task"><span class="task-mark" data-mark="${esc(r.key)}" data-status="${r.status}" data-progress="${r.progress}"></span><span class="task-text">${esc(r.text)}</span><span class="task-meta">${esc(r.meta)}</span><span class="pill small ${r.tone}">${r.pill}</span></div>`).join("");
 }
 function clockOf(seconds) {
   const t = ((seconds % 86400) + 86400) % 86400;
@@ -464,7 +557,7 @@ function latencyCard() {
   const fmt = (v) => `${v > 0.05 ? "+" : ""}${num(v)}`;
   return `<article class="card latency">
     <header><h3>Recompute time</h3><button class="arrow" data-inspector="Graph" aria-label="Open data structure inspector">${icon("arrowUp")}</button></header>
-    <div class="big">${num(state.summary.recomputeMs, 2)}<small>ms</small></div>
+    <div class="big">${counter("recompute", state.summary.recomputeMs, 2)}<small>ms</small></div>
     <div class="lat-grid" style="--cols:${list.length}">
       <span class="lat-h">MW now</span>${list.map((n) => `<span class="lat-h">${esc(shortName(n.name))}</span>`).join("")}
       <span class="lat-row"><span class="pill key">Supplied</span>${list.map((n) => `<span class="pill ${n.suppliedMW < n.demandMW - 0.05 ? "hl" : ""}">${num(n.suppliedMW)}</span>`).join("")}</span>
@@ -482,7 +575,7 @@ function demandCard() {
     bmax = Math.max(...bars.map((p) => p.demandMW)), bmin = Math.min(...bars.map((p) => p.demandMW));
   return `<article class="card spend">
     <header><h3>Demand now</h3><button class="arrow" data-drawer="Demand" aria-label="Open 24-hour demand forecast">${icon("arrowUp")}</button></header>
-    <div class="big xl">${num(state.summary.demandMW)}<small>MW</small></div>
+    <div class="big xl">${counter("demand", state.summary.demandMW)}<small>MW</small></div>
     <div class="checkpoints">${vals.map((v, k) => { const prev = k ? vals[k - 1] : state.summary.demandMW, ch = ((v - prev) / Math.max(1e-6, prev)) * 100, up = ch > 0.05; return `<div class="cp" style="--lift:${max === min ? 0 : ((v - min) / (max - min)) * 26}px"><b>${num(v, 0)}</b><span class="${up ? "up" : ""}">${up ? "+" : ""}${num(ch, 0)}%</span><i class="${up ? "up" : ""}"></i><small>${clock24(pts[idx[k]].time)}</small></div>`; }).join("")}</div>
     <div class="bar-strip" aria-hidden="true">${bars.map((p) => `<i style="height:${20 + ((p.demandMW - bmin) / Math.max(1e-6, bmax - bmin)) * 80}%"></i>`).join("")}</div>
   </article>`;
@@ -799,8 +892,31 @@ function dialog(title, body, action = "confirm-fault", label = "Inject fault", t
   ui.modal = action;
   const danger = action === "confirm-fault" || action === "inspect-fail" || action === "inspect-edge-fail";
   $("#modal-root").innerHTML =
-    `<div class="dialog-overlay"><section class="approval" role="dialog" aria-modal="true" aria-label="${esc(title)}">${tags ? `<div class="tags">${tags}</div>` : ""}<header><h3>${title}</h3><button class="close" data-action="close-modal" aria-label="Close dialog">${icon("close")}</button></header><div class="dialog-body">${body}<div class="approval-actions"><button class="btn-reject" data-action="close-modal">${icon("close")} Cancel</button><button class="btn-approve" data-action="${action}">${danger ? icon("check") : ""} ${label}</button></div></div></section></div>`;
-  $("#modal-root select, #modal-root .btn-approve")?.focus();
+    `<div class="dialog-overlay"><section class="approval" role="dialog" aria-modal="true" aria-label="${esc(title)}">${tags ? `<div class="tags">${tags}</div>` : ""}<header><h3>${title}</h3><button class="close" data-action="close-modal" aria-label="Close dialog">${icon("close")}</button></header><div class="dialog-body">${body}<div class="approval-actions"><button class="btn-reject" data-action="close-modal">${icon("close")} Cancel</button>${danger ? '<span class="hold-slot"></span>' : `<button class="btn-approve" data-action="${action}">${label}</button>`}</div></div></section></div>`;
+  if (danger) {
+    const hold = createHoldButton({
+      label: `Hold to ${label.toLowerCase()}`,
+      doneLabel: action === "inspect-edge-fail" || (action === "confirm-fault" && ui.faultEdge) ? "Line failed" : "Fault injected",
+      icon: icon("fault"),
+      doneIcon: icon("check"),
+      backgroundColor: "#2b2a2e",
+      fillColor: "#e5484d",
+      radius: 999,
+      holdTime: 1000,
+      resetAfter: 0,
+      className: "hold-approve",
+      onTap: () => notify("Press and hold to confirm. This fails a live grid asset."),
+      // let the filled "done" state land before the dialog closes
+      onHold: () =>
+        setTimeout(() => {
+          if (!hold.isConnected) return;
+          hold.dataset.action = action;
+          hold.click();
+        }, 380),
+    });
+    $("#modal-root .hold-slot").replaceWith(hold);
+  }
+  $("#modal-root select, #modal-root .btn-approve, #modal-root .hold-button")?.focus();
 }
 function openFault(edge = false, id = null) {
   const list = edge
@@ -922,8 +1038,10 @@ function renderInspector(snapshot) {
         "\n",
       )}</pre></div><div class="notice">${esc(snapshot.complexity.dsu)}</div><h4>Most affected consumers (skip list)</h4>${snapshot.overloaded.map((n) => `<div class="info-row"><span>${esc(n.id)}</span><span class="mono amber">${num(n.deficitMW)} MW deficit</span></div>`).join("") || '<p class="green">No unmet consumer demand.</p>'}`;
   }
-  $("#modal-root").innerHTML =
-    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Data Structure Inspector"><header><div><h3>Data Structure Inspector</h3><p class="small muted" style="margin:7px 0 0">Live snapshot from the C engine at ${esc(state.clock)}</p></div><button class="quiet" data-action="close-inspector" aria-label="Close inspector">${icon("close")}</button></header><div class="tabs">${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}" class="${x === tab ? "active" : ""}">${x}</button>`).join("")}</div><div class="panel-body">${content}</div></aside></div>`;
+  morph(
+    $("#modal-root"),
+    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Data Structure Inspector"><header><div><h3>Data Structure Inspector</h3><p class="small muted" style="margin:7px 0 0">Live snapshot from the C engine at ${esc(state.clock)}</p></div><button class="quiet" data-action="close-inspector" aria-label="Close inspector">${icon("close")}</button></header><div class="tabs">${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}" class="${x === tab ? "active" : ""}">${x}</button>`).join("")}</div><div class="panel-body">${content}</div></aside></div>`,
+  );
   const target =
     focusedTab &&
     [...$("#modal-root").querySelectorAll("[data-inspector]")].find(
@@ -942,8 +1060,10 @@ function renderDrawer() {
         ? repairsView()
         : `${demandChart()}<p class="small muted">Peak ${num(state.forecast.peakMW)} MW at ${esc(state.forecast.peakClock)}. Current regional spikes persist in this forecast.</p>`;
   const focused = document.activeElement?.dataset?.drawer;
-  $("#modal-root").innerHTML =
-    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Simulation detail"><header><div><h3>Simulation detail</h3><p class="small muted" style="margin:6px 0 0">Live from the C engine at ${esc(state.clock)}</p></div><button class="close" data-action="close-drawer" aria-label="Close">${icon("close")}</button></header><div class="tabs">${[["Timeline", "Event timeline"], ["Demand", "24-hour demand"], ["Repairs", "Repair queue"]].map(([k, t]) => `<button data-drawer="${k}" class="${k === tab ? "active" : ""}">${t}</button>`).join("")}</div><div class="panel-body">${body}</div></aside></div>`;
+  morph(
+    $("#modal-root"),
+    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Simulation detail"><header><div><h3>Simulation detail</h3><p class="small muted" style="margin:6px 0 0">Live from the C engine at ${esc(state.clock)}</p></div><button class="close" data-action="close-drawer" aria-label="Close">${icon("close")}</button></header><div class="tabs">${[["Timeline", "Event timeline"], ["Demand", "24-hour demand"], ["Repairs", "Repair queue"]].map(([k, t]) => `<button data-drawer="${k}" class="${k === tab ? "active" : ""}">${t}</button>`).join("")}</div><div class="panel-body">${body}</div></aside></div>`,
+  );
   const target = focused && $(`#modal-root [data-drawer="${focused}"]`);
   (target || $('#modal-root [data-action="close-drawer"]'))?.focus({ preventScroll: true });
 }

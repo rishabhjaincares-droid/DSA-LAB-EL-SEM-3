@@ -144,6 +144,7 @@ static void request_impl(Socket c, char *buffer, size_t bufferSize, Simulation *
                        : !strcmp(path, "/app.js")                         ? "app.js"
                        : !strcmp(path, "/city.js")                        ? "city.js"
                        : !strcmp(path, "/gooey-nav.js")                   ? "gooey-nav.js"
+                       : !strcmp(path, "/bits.js")                        ? "bits.js"
                        : !strcmp(path, "/style.css")                      ? "style.css"
                                                                           : NULL;
     /* Bundled static assets (three.js, fonts): /assets/ + [A-Za-z0-9._-/], no "..". */
