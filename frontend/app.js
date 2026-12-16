@@ -1,5 +1,6 @@
 // Rendering, interaction and HTTP only. All simulation state is owned by C.
 import { createCity } from "/city.js";
+import { createGooeyNav } from "/gooey-nav.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -142,26 +143,37 @@ async function mutate(path, body = {}) {
     renderHeader();
   }
 }
+const PAGES = [
+  ["Simulator", "Overview"],
+  ["Vulnerability Report", "Vulnerability"],
+  ["Benchmark", "Benchmark"],
+  ["Grid Setup", "Grid setup"],
+  ["Comparison", "Comparison"],
+  ["System states", "System states"],
+];
+let gooey = null;
 function renderHeader() {
   if (!state || !$("#topbar")) return;
   const alert = state.summary.shedMW > 0 || state.summary.failed > 0;
-  const pages = [
-    ["Simulator", "Overview"],
-    ["Vulnerability Report", "Vulnerability"],
-    ["Benchmark", "Benchmark"],
-    ["Grid Setup", "Grid setup"],
-    ["Comparison", "Comparison"],
-    ["System states", "System states"],
-  ];
-  $("#topbar").innerHTML =
-    `<div class="nav-logo" title="GridGuard">${logo()}<span class="sr-only">GridGuard</span></div>
-    <nav class="nav-pills" aria-label="Workspaces">${pages.map(([key, label]) => `<button data-page="${key}" class="${ui.page === key ? "active" : ""}" aria-current="${ui.page === key ? "page" : "false"}">${label}</button>`).join("")}</nav>
-    <div class="nav-round">
+  // the gooey nav keeps its own WebGL canvas and animation, so it is built once and only told where to go
+  if (!$("#topbar .nav-pills")) {
+    $("#topbar").innerHTML =
+      `<div class="nav-logo" title="GridGuard">${logo()}<span class="sr-only">GridGuard</span></div><div class="nav-pills"><nav aria-label="Workspaces"></nav></div><div class="nav-round"></div>`;
+    gooey = createGooeyNav($("#topbar .nav-pills nav"), {
+      items: PAGES.map(([key, label]) => ({ label, attrs: { "data-page": key } })),
+      initialIndex: Math.max(0, PAGES.findIndex(([key]) => key === ui.page)),
+      size: "lg",
+      color: "#d2fa02",
+      colors: ["#d2fa02", "#e8ff6b", "#b9e600"],
+    });
+  }
+  const pageIndex = PAGES.findIndex(([key]) => key === ui.page);
+  if (pageIndex >= 0) gooey.go(pageIndex);
+  $("#topbar .nav-round").innerHTML = `
       <button class="round" data-action="${state.playing ? "pause" : "play"}" aria-label="${state.playing ? "Pause simulation" : "Play simulation"}" title="${state.playing ? "Pause" : "Play"}" ${ui.busy ? "disabled" : ""}>${icon(state.playing ? "pause" : "play")}</button>
       <button class="round" data-action="step" aria-label="Process next event" title="Step to next event" ${ui.busy ? "disabled" : ""}>${icon("step")}</button>
       <button class="round" data-drawer="Timeline" aria-label="Open event timeline" title="Event timeline">${icon("bell")}${alert ? '<i class="badge"></i>' : ""}</button>
-      <div class="menu-root"><button class="round avatar" data-menu="more" aria-haspopup="true" aria-expanded="${ui.menu === "more"}" aria-label="Simulation menu">${logo()}</button>${ui.menu === "more" ? moreMenu() : ""}</div>
-    </div>`;
+      <div class="menu-root"><button class="round avatar" data-menu="more" aria-haspopup="true" aria-expanded="${ui.menu === "more"}" aria-label="Simulation menu">${logo()}</button>${ui.menu === "more" ? moreMenu() : ""}</div>`;
 }
 function moreMenu() {
   return `<div class="menu right" role="menu">
@@ -243,8 +255,13 @@ function updateCity(visible) {
         '<p class="city-fallback">The 3D city needs WebGL, which this browser has turned off. All other panels still work.</p>';
     }
   if (!city) return;
-  city.update(state, positions(state.nodes), cityLabels());
-  city.show(true);
+  // a 3D problem must never take the dashboard (or the connection status) down with it
+  try {
+    city.update(state, positions(state.nodes), cityLabels());
+    city.show(true);
+  } catch (error) {
+    console.error("GridGuard city update failed:", error);
+  }
 }
 function cityLabels() {
   const out = [],

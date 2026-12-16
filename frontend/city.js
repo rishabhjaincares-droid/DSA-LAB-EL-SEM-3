@@ -80,6 +80,56 @@ function groundTexture() {
   return t;
 }
 
+// Street-light bounce: facades glow violet at street level and fade upward, so dark
+// towers separate from the dark background (the look of the reference render).
+const BASE_TINT = new THREE.Color("#7a5cff");
+function baseTint(mat, strength = 0.55, height = 6) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTint = { value: BASE_TINT };
+    shader.uniforms.uTintStrength = { value: strength };
+    shader.uniforms.uTintHeight = { value: height };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vBaseY;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvec4 gwPos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\ngwPos = instanceMatrix * gwPos;\n#endif\nvBaseY = (modelMatrix * gwPos).y;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vBaseY;\nuniform vec3 uTint;\nuniform float uTintStrength;\nuniform float uTintHeight;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\nfloat tintK = 1.0 - clamp(vBaseY / uTintHeight, 0.0, 1.0);\ntotalEmissiveRadiance += uTint * uTintStrength * tintK * tintK;",
+      );
+  };
+  mat.customProgramCacheKey = () => `base-tint-${strength}-${height}`;
+  return mat;
+}
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.35, "rgba(255,255,255,0.45)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  return glowTex;
+}
+function groundGlow(size, color, opacity) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({ map: glowTexture(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.03;
+  m.renderOrder = 1;
+  return m;
+}
+
 // Hand-built merged geometry: one mesh for all filler facades keeps draw calls low.
 function builder() {
   return { p: [], n: [], u: [], i: [] };
@@ -212,14 +262,14 @@ export function createCity(host, { onSelect } = {}) {
   }
 
   const facadeMat = (seed, h, lit) =>
-    new THREE.MeshStandardMaterial({
+    baseTint(new THREE.MeshStandardMaterial({
       color: COLORS.facade,
       roughness: 0.78,
       metalness: 0.12,
       emissive: 0xffffff,
       emissiveMap: tex(seed, h, lit),
       emissiveIntensity: 0.75,
-    });
+    }), 0.6, 7);
 
   function tower(x, z, w, d, h, seed, lit, glow) {
     const g = new THREE.Group();
@@ -364,7 +414,7 @@ export function createCity(host, { onSelect } = {}) {
       const capGeo = new THREE.BoxGeometry(1, 0.5, 1).translate(0, 0.25, 0);
       inst = {
         ids: [],
-        bodies: new THREE.InstancedMesh(bodyGeo, new THREE.MeshStandardMaterial({ color: COLORS.facade, roughness: 0.78, metalness: 0.12, emissive: 0x2a2250, emissiveIntensity: 0.5 }), count),
+        bodies: new THREE.InstancedMesh(bodyGeo, baseTint(new THREE.MeshStandardMaterial({ color: COLORS.facade, roughness: 0.78, metalness: 0.12, emissive: 0x2a2250, emissiveIntensity: 0.5 }), 0.6, 4), count),
         caps: new THREE.InstancedMesh(capGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), count),
       };
       world.add(inst.bodies, inst.caps);
@@ -395,10 +445,19 @@ export function createCity(host, { onSelect } = {}) {
       t.node = n;
       t.body.userData.nodeId = n.id;
       t.delay = r() * 0.6;
+      if (!feeder) {
+        t.pool = groundGlow(w * 4.2, COLORS.violet.clone(), 0.55);
+        t.pool.position.x = p[0];
+        t.pool.position.z = p[1];
+        world.add(t.pool);
+      }
       world.add(t.group);
       towers.set(n.id, t);
     }
 
+    const cityGlow = groundGlow(view.base * 1.9, new THREE.Color("#3b2b8f"), 0.5);
+    cityGlow.position.set(target.x, 0.015, target.z);
+    world.add(cityGlow);
     // faint street lattice every three cells: the city grid the power lines run on
     {
       const span = Math.ceil(view.base / STEP / 2) + 8, pts = [];
@@ -443,7 +502,7 @@ export function createCity(host, { onSelect } = {}) {
       decor = new THREE.Group();
       facades.forEach((g, k) => {
         const t = windowTexture(k * 17 + 3, [0.05, 0.08, 0.12][k]);
-        decor.add(new THREE.Mesh(toGeometry(g), new THREE.MeshStandardMaterial({ color: COLORS.facade, roughness: 0.78, metalness: 0.12, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.7 })));
+        decor.add(new THREE.Mesh(toGeometry(g), baseTint(new THREE.MeshStandardMaterial({ color: COLORS.facade, roughness: 0.78, metalness: 0.12, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.7 }), 0.38, 3.6)));
       });
       decor.add(new THREE.Mesh(toGeometry(roofs), new THREE.MeshStandardMaterial({ color: COLORS.roof, roughness: 0.8, metalness: 0.1 })));
       decor.add(new THREE.Mesh(toGeometry(capsLav), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: COLORS.lavender, emissiveIntensity: 0.9 })));
@@ -470,6 +529,10 @@ export function createCity(host, { onSelect } = {}) {
       }
       // a building without power goes dark; a limited one dims
       t.mat.emissiveIntensity = out ? 0.05 : limited ? 0.4 : 0.75;
+      if (t.pool) {
+        t.pool.material.color.copy(n.failed ? COLORS.pink : out ? COLORS.red : limited ? COLORS.lime : COLORS.violet);
+        t.pool.material.opacity = out ? 0.35 : limited ? 0.4 : 0.55;
+      }
       if (t.capMat) {
         t.capMat.emissive.copy(n.failed ? COLORS.pink : out ? COLORS.red : limited ? COLORS.lime : COLORS.lavender);
         t.capMat.emissiveIntensity = out && !n.failed ? 0.5 : 1.1;
