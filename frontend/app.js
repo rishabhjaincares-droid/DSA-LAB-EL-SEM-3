@@ -56,6 +56,28 @@ const paths = {
   arrow: "M4 12h16m-6-6 6 6-6 6",
   check: "m5 12 4 4L19 6",
 };
+const C = {
+  ink: "#000000",
+  text: "#ececec",
+  dead: "#3d3d3d",
+  muted: "#9a9a9a",
+  steel: "#7ba7da",
+  green: "#3dbe6c",
+  amber: "#e8a33a",
+  red: "#f0524d",
+};
+// Mark: a busbar feeding three loads; the middle breaker is open, its load shed.
+function logo() {
+  return `<svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="square"><path d="M5 8h30" stroke-width="3.5"/><path d="M10 8v18M30 8v18M20 8v8M20 16l6 7M20 25v1" stroke-width="2.5"/><circle cx="10" cy="31" r="4" fill="currentColor" stroke="none"/><circle cx="30" cy="31" r="4" fill="currentColor" stroke="none"/><circle cx="20" cy="31" r="3.2" stroke-width="1.8"/></svg>`;
+}
+const datasetNames = {
+  demo: "teaching grid",
+  ieee14: "IEEE 14-bus grid",
+  random100: "random 100-node grid",
+  random1000: "random 1,000-node grid",
+  random5000: "random 5,000-node grid",
+};
+const datasetName = () => datasetNames[state.dataset] || state.dataset;
 function icon(name, cls = "") {
   return `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name] || paths.inspect}"/></svg>`;
 }
@@ -115,16 +137,16 @@ async function mutate(path, body = {}) {
 function renderHeader() {
   if (!state || !$("#topbar")) return;
   $("#topbar").innerHTML =
-    `<div class="brand"><div class="brand-mark">${icon("bolt")}</div><div><h1>GridGuard</h1><p>Smart Grid Failure &amp; Load-Shedding Simulator</p></div></div>
+    `<div class="brand"><div class="brand-mark">${logo()}</div><div><h1>GridGuard</h1><p>Grid failure and load-shedding simulator</p></div></div>
     <div class="clock"><div class="label">Simulation clock</div><strong class="mono">${esc(state.clock)}</strong><small>SIM</small></div>
     <div class="transport"><button data-action="play" class="${state.playing ? "" : "active"}" title="Play simulation" aria-label="Play simulation" ${ui.busy ? "disabled" : ""}>${icon("play")}</button><button data-action="step" title="Process next event" aria-label="Step simulation" ${ui.busy ? "disabled" : ""}>${icon("step")}</button><button data-action="pause" class="${state.playing ? "active" : ""}" title="Pause simulation" aria-label="Pause simulation">${icon("pause")}</button></div>
     <div class="speed-wrap"><div class="label">Speed</div><div class="speed">${[1, 2, 5].map((x) => `<button data-speed="${x}" aria-pressed="${state.speed === x}" class="${state.speed === x ? "active" : ""}">${x}x</button>`).join("")}</div></div>
     <button class="reset-button" data-action="reset">${icon("reset")} &nbsp; Reset</button>
-    <div class="scenario-control"><div class="label">Scenario</div><div class="mono" style="margin-top:8px">${esc(state.scenario)}</div></div>
+    <div class="scenario-control"><div class="label">Scenario</div><div style="margin-top:6px">${esc(state.scenario)}</div></div>
     <div class="session ${!connected || state.summary.shedMW > 0 ? "warning" : ""}"><i class="dot"></i>${connected ? esc(state.health) : "Backend disconnected"}</div>`;
 }
 function shell() {
-  return `<header class="topbar" id="topbar"></header><nav class="nav" aria-label="Workspaces">${["Simulator", "Vulnerability Report", "Benchmark", "Grid Setup", "Comparison", "System states"].map((p) => `<button data-page="${p}" class="${ui.page === p ? "active" : ""}" aria-current="${ui.page === p ? "page" : "false"}">${p}</button>`).join("")}<div class="nav-actions"><button class="primary" data-action="demo">${icon("play")} &nbsp; Demo mode</button><button data-action="report">${icon("download")} &nbsp; Download report</button></div></nav><main class="workspace" id="workspace"></main>`;
+  return `<header class="topbar" id="topbar"></header><nav class="nav" aria-label="Workspaces">${["Simulator", "Vulnerability Report", "Benchmark", "Grid Setup", "Comparison", "System states"].map((p) => `<button data-page="${p}" class="${ui.page === p ? "active" : ""}" aria-current="${ui.page === p ? "page" : "false"}">${p[0] + p.slice(1).toLowerCase()}</button>`).join("")}<div class="nav-actions"><button class="primary" data-action="demo">${icon("play")} &nbsp; Demo mode</button><button data-action="report">${icon("download")} &nbsp; Download report</button></div></nav><main class="workspace" id="workspace"></main>`;
 }
 function render() {
   if (!state) return;
@@ -177,10 +199,10 @@ function render() {
   }
 }
 function footer() {
-  return `<footer class="footer"><span><strong>GRIDGUARD</strong> &nbsp; &nbsp; ${esc(state.dataset)} &nbsp; / &nbsp; ${num(state.summary.nodes, 0)} nodes &nbsp; / &nbsp; ${num(state.summary.edges, 0)} links</span><span class="mono">${num(state.summary.sourceMW)} MW source &nbsp; · &nbsp; ${num(state.summary.demandMW)} MW demand &nbsp; · &nbsp; ${num(state.summary.recomputeMs, 2)} ms recompute</span></footer>`;
+  return `<footer class="footer"><span><strong>GridGuard</strong>, ${esc(datasetName())} with ${num(state.summary.nodes, 0)} nodes and ${num(state.summary.edges, 0)} lines</span><span>${num(state.summary.sourceMW)} MW generation, ${num(state.summary.demandMW)} MW demand, last recompute ${num(state.summary.recomputeMs, 2)} ms</span></footer>`;
 }
 function heading(title, text, extra = "") {
-  return `<div class="page-heading"><div><h2>${title}</h2><p>${text}</p></div>${extra || `<div class="meta">${esc(state.dataset).toUpperCase()} / ${esc(state.scenario).toUpperCase()}<br>Backend snapshot · ${esc(state.clock)} SIM</div>`}</div>`;
+  return `<div class="page-heading"><div><h2>${title}</h2><p>${text}</p></div>${extra || `<div class="meta">${esc(datasetName())}, ${esc(state.scenario).toLowerCase()} scenario<br>Snapshot at ${esc(state.clock)}</div>`}</div>`;
 }
 function dashboard() {
   const options = state.consumers
@@ -189,27 +211,27 @@ function dashboard() {
         `<option value="${n.area}" ${n.area === (ui.from ?? state.consumers.at(-1)?.area) ? "selected" : ""}>${esc(n.name)}</option>`,
     )
     .join("");
-  return `<div class="dashboard"><aside class="panel tools"><h3>Simulation tools</h3><p>Inject a fault. Observe the grid.</p>
+  return `<div class="dashboard"><aside class="panel tools"><h3>Simulation tools</h3><p>Break part of the grid and watch where power goes.</p>
     ${[
-      ["fault", "Fail Substation", "Isolate a grid node", "node", "danger"],
-      ["line", "Fail Line", "Break a transmission link", "edge", ""],
-      ["spike", "Demand Spike", "Stress-test an area", "spike", ""],
-      ["repair", "Repair", "View the crew’s queued tasks", "repair", ""],
+      ["fault", "Fail substation", "Take a node out of service", "node", "danger"],
+      ["line", "Fail line", "Cut one transmission line", "edge", ""],
+      ["spike", "Demand spike", "Raise demand across areas", "spike", ""],
+      ["repair", "Repair queue", "See what the crew fixes next", "repair", ""],
     ]
       .map(
         ([i, title, sub, action, c]) =>
           `<button class="tool ${c}" data-tool="${action}">${icon(i)}<span><strong>${title}</strong><small>${sub}</small></span></button>`,
       )
       .join("")}
-    <div class="tool-group"><label class="label" for="spike-from">Demand spike · from area</label><select id="spike-from">${options}</select><div class="range-label"><span>Increase demand</span><strong class="cyan mono" id="spike-value">+${ui.percent}%</strong></div><input aria-label="Demand increase percentage" id="spike-percent" type="range" min="0" max="100" value="${ui.percent}"><button class="primary" data-action="spike" style="width:100%;margin-top:10px">Apply demand spike</button></div>
+    <div class="tool-group"><label class="label" for="spike-from">Spike one area</label><select id="spike-from">${options}</select><div class="range-label"><span>Increase demand</span><strong class="cyan mono" id="spike-value">+${ui.percent}%</strong></div><input aria-label="Demand increase percentage" id="spike-percent" type="range" min="0" max="100" value="${ui.percent}"><button class="primary" data-action="spike" style="width:100%;margin-top:10px">Apply demand spike</button></div>
     <div class="tool-group"><div class="label">Shedding priority</div><div class="priorities"><span><b class="priority">1</b>Hospital</span><span><b class="priority amber">2</b>Industrial</span><span><b class="priority muted">3</b>Residential</span></div></div>
     <div class="tool-group"><label class="toggle-label">Cascade protection <input id="cascade-toggle" type="checkbox" ${state.summary.cascadeEnabled ? "checked" : ""}></label><p class="muted small">Trips lines at ${num(state.summary.cascadeThresholdPercent, 0)}% utilization and queues repairs.</p></div></aside>
-    <section class="panel map-panel"><div class="panel-head"><div><div class="map-title"><h3>Network topology</h3>${chip(state.summary.shedMW > 0 ? "Supply disrupted" : "Stable grid", state.summary.shedMW > 0 ? "warning" : "")}</div><p>${esc(state.dataset).toUpperCase()} &nbsp; / &nbsp; LIVE POWER FLOW</p></div><div class="map-view-controls"><button data-action="toggle-3d" class="${ui.view3d ? "active" : ""}" ${state.nodes.length > 100 ? "disabled title=\"3D is limited to 100 nodes\"" : ""}>${ui.view3d ? "2D map" : "3D city scene"}</button><label class="toggle-label">Show vulnerabilities <input id="vulnerability-toggle" type="checkbox" ${ui.vulnerable ? "checked" : ""}></label></div></div>${networkMap()}<div class="map-legend"><span><i class="dot green"></i>Powered</span><span><i class="dot amber"></i>Limited</span><span><i class="dot red"></i>Disconnected</span><span><i class="dot cyan"></i>Flow</span><span class="count mono">${state.summary.nodes} NODES · ${state.summary.edges} LINKS</span></div></section>
-    ${supplyPanel()}</div>${lowerPanel()}<section class="panel inspector-bar"><button data-inspector="Red-Black Tree">› &nbsp; Data Structure Inspector</button>${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}">${x}</button>`).join("")}<span class="right">Inspect the simulation engine</span></section>`;
+    <section class="panel map-panel"><div class="panel-head"><div><div class="map-title"><h3>Network topology</h3>${chip(state.summary.shedMW > 0 ? "Supply disrupted" : "Stable grid", state.summary.shedMW > 0 ? "warning" : "")}</div><p>Live power flow on the ${esc(datasetName())}</p></div><div class="map-view-controls"><button data-action="toggle-3d" class="${ui.view3d ? "active" : ""}" ${state.nodes.length > 100 ? "disabled title=\"3D is limited to 100 nodes\"" : ""}>${ui.view3d ? "2D map" : "3D city scene"}</button><label class="toggle-label">Show vulnerabilities <input id="vulnerability-toggle" type="checkbox" ${ui.vulnerable ? "checked" : ""}></label></div></div>${networkMap()}<div class="map-legend"><span><i class="dot green"></i>Powered</span><span><i class="dot amber"></i>Limited</span><span><i class="dot red"></i>Disconnected</span><span><i class="line-key"></i>Carrying power</span><span><i class="line-key steel"></i>Rerouted</span><span class="count">${state.summary.nodes} nodes, ${state.summary.edges} lines</span></div></section>
+    ${supplyPanel()}</div>${lowerPanel()}<section class="panel inspector-bar"><button data-inspector="Red-Black Tree">Data structure inspector</button>${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}">${x}</button>`).join("")}<span class="right">Inspect the simulation engine</span></section>`;
 }
 function supplyPanel() {
   const s = state.summary;
-  return `<aside class="panel supply"><h3>Supply Status</h3><div class="label">${s.shedMW > 0 ? "Priority-based load shedding" : "Capacity & distribution"}</div><div class="supply-stats"><div><div class="label">Generation capacity</div><strong class="mono">${num(s.sourceMW)}<small>MW</small></strong></div><div><div class="label">Demand</div><strong class="mono">${num(s.demandMW)}<small>MW</small></strong></div></div><div class="meter"><span style="width:${s.generationUsePercent}%"></span></div><div class="meter-notes mono"><span class="${s.shedMW > 0 ? "amber" : "green"}">${num(s.suppliedMW)} MW served</span><span class="${s.shedMW > 0 ? "red" : "muted"}">${num(s.shedMW > 0 ? s.shedMW : s.reserveMW)} MW ${s.shedMW > 0 ? "unmet" : "reserve"}</span></div><div class="consumer-header"><span>CONSUMERS</span><span>PRIORITY ↑</span></div><div class="consumer-list">${state.consumers.map((n) => `<div class="consumer-row"><span class="priority">${n.priority}</span><div><p class="consumer-name">${esc(n.name)}</p>${chip(statusLabel(n), n.status)}</div><span class="mw mono">${num(n.suppliedMW)}<br><span class="muted">/ ${num(n.demandMW)} MW</span></span></div>`).join("")}</div></aside>`;
+  return `<aside class="panel supply"><h3>Supply</h3><div class="label">${s.shedMW > 0 ? "Priority-based load shedding" : "Capacity & distribution"}</div><div class="supply-stats"><div><div class="label">Generation capacity</div><strong class="mono">${num(s.sourceMW)}<small>MW</small></strong></div><div><div class="label">Demand</div><strong class="mono">${num(s.demandMW)}<small>MW</small></strong></div></div><div class="meter"><span style="width:${s.generationUsePercent}%"></span></div><div class="meter-notes mono"><span class="${s.shedMW > 0 ? "amber" : "green"}">${num(s.suppliedMW)} MW served</span><span class="${s.shedMW > 0 ? "red" : "muted"}">${num(s.shedMW > 0 ? s.shedMW : s.reserveMW)} MW ${s.shedMW > 0 ? "unmet" : "reserve"}</span></div><div class="consumer-header"><span>Consumers, highest priority first</span><span>MW</span></div><div class="consumer-list">${state.consumers.map((n) => `<div class="consumer-row"><span class="priority">${n.priority}</span><div><p class="consumer-name">${esc(n.name)}</p>${chip(statusLabel(n), n.status)}</div><span class="mw mono">${num(n.suppliedMW)}<br><span class="muted">/ ${num(n.demandMW)} MW</span></span></div>`).join("")}</div></aside>`;
 }
 const demoPositions = {
   P1: [60, 210],
@@ -251,9 +273,9 @@ function positions(nodes) {
 function networkMap(mini = false, before = false) {
   const nodes = state.nodes;
   if (!mini && !before && ui.view3d && nodes.length <= 100)
-    return `<div class="map map-3d"><canvas data-network-3d aria-label="Interactive physical 3D grid scene. Drag to rotate; click a building to inspect it."></canvas><div class="scene-hud"><span>PHYSICAL GRID</span><b>${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW</b><small>${state.summary.failed ? `${state.summary.failed} ASSET${state.summary.failed > 1 ? "S" : ""} OFFLINE` : "ALL ASSETS ONLINE"}</small></div><div class="scene-hint">DRAG TO ROTATE · SCROLL TO ZOOM · CLICK A BUILDING</div></div>`;
+    return `<div class="map map-3d"><canvas data-network-3d aria-label="Interactive physical 3D grid scene. Drag to rotate; click a building to inspect it."></canvas><div class="scene-hud"><span>Physical grid</span><b>${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW</b><small>${state.summary.failed ? `${state.summary.failed} asset${state.summary.failed > 1 ? "s" : ""} offline` : "All assets online"}</small></div><div class="scene-hint">Drag to rotate, scroll to zoom, click a building to inspect it</div></div>`;
   if (nodes.length > 100)
-    return `<div class="map"><canvas data-network="${before ? "before" : "current"}" aria-label="Complete ${esc(state.dataset)} network canvas"></canvas><div class="large-map-note">Complete topology · select a node or line using Simulation tools</div></div>`;
+    return `<div class="map"><canvas data-network="${before ? "before" : "current"}" aria-label="Complete ${esc(state.dataset)} network canvas"></canvas><div class="large-map-note">Full topology. Use the simulation tools to pick a node or line.</div></div>`;
   const pos = positions(nodes),
     previous = new Map(state.before.consumers.map((n) => [n.id, n]));
   const critical = new Set(ui.vulnerability?.nodes.map((n) => n.id) || []),
@@ -263,20 +285,21 @@ function networkMap(mini = false, before = false) {
     const a = pos.get(e.from),
       b = pos.get(e.to);
     if (!a || !b) continue;
+    const live = Math.abs(e.flowMW) > 0.000001;
     const color = before
-      ? "#617797"
+      ? C.dead
       : !e.active
-        ? "#a53b53"
+        ? C.red
         : ui.vulnerable && bridges.has(e.id)
-          ? "#eab63b"
+          ? C.amber
           : e.rerouted
-            ? "#20c9df"
-            : Math.abs(e.flowMW) > 0.000001
-              ? "#29c77a"
-              : "#34435a";
+            ? C.steel
+            : live
+              ? C.text
+              : C.dead;
     const x = (a[0] + b[0]) / 2,
       y = (a[1] + b[1]) / 2;
-    edges += `<g><line tabindex="0" role="button" aria-label="Inspect line ${esc(e.id)}" class="edge ${!before && !e.active ? "failed" : ""}" data-edge="${esc(e.id)}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}"><title>${esc(e.id)}: ${esc(e.from)} ↔ ${esc(e.to)} · ${num(e.flowMW)} / ${num(e.capacityMW)} MW</title></line>${!mini && !before ? `<text class="edge-label" x="${x + 4}" y="${y - 5}" fill="${color}">${num(e.flowMW)}/${num(e.capacityMW)}</text>` : ""}</g>`;
+    edges += `<g><line tabindex="0" role="button" aria-label="Inspect line ${esc(e.id)}" class="edge ${!before && !e.active ? "failed" : ""} ${!before && e.active && live ? "live" : ""}" data-edge="${esc(e.id)}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}"><title>${esc(e.id)}: ${esc(e.from)} ↔ ${esc(e.to)}, ${num(e.flowMW)} / ${num(e.capacityMW)} MW</title></line>${!mini && !before ? `<text class="edge-label" x="${x + 4}" y="${y - 5}" fill="${color}">${num(e.flowMW)}/${num(e.capacityMW)}</text>` : ""}</g>`;
   }
   const marks = nodes
     .map((n) => {
@@ -286,24 +309,24 @@ function networkMap(mini = false, before = false) {
       const failed = !before && n.failed;
       const color =
         failed || v.status === "DISCONNECTED"
-          ? "#ef526b"
+          ? C.red
           : v.status === "LIMITED"
-            ? "#eab63b"
+            ? C.amber
             : ui.vulnerable && critical.has(n.id)
-              ? "#eab63b"
-              : "#29c77a";
+              ? C.amber
+              : C.green;
       const feeder = n.type === "JUNCTION" && n.id.startsWith("J"),
         r = feeder ? 9 : 18;
       const shape =
         n.type === "SOURCE"
-          ? `<rect class="node-shape" x="-${r}" y="-${r}" width="${r * 2}" height="${r * 2}" rx="6"/>`
+          ? `<rect class="node-shape" x="-${r}" y="-${r}" width="${r * 2}" height="${r * 2}" rx="2"/>`
           : n.type === "JUNCTION"
             ? `<path class="node-shape" d="M0 -${r} ${r * 0.86} -${r / 2} ${r * 0.86} ${r / 2} 0 ${r} -${r * 0.86} ${r / 2} -${r * 0.86} -${r / 2}Z"/>`
             : `<circle class="node-shape" r="${r}"/>`;
-      return `<g class="network-node ${failed ? "failed" : ""}" style="color:${color}" transform="translate(${p[0]} ${p[1]})" data-node="${esc(n.id)}" tabindex="0" role="button" aria-label="Inspect ${esc(n.name)}"><title>${esc(n.name)} · ${esc(v.status)}${n.type === "CONSUMER" ? ` · ${num(v.suppliedMW)} / ${num(v.demandMW)} MW` : ""} · island ${n.island}</title>${failed ? '<circle class="halo" r="24"/>' : ""}${shape}<text class="node-text" text-anchor="middle" dominant-baseline="central" style="font-size:${feeder ? 7 : 12}px">${n.type === "SOURCE" ? "ϟ" : esc(n.id)}</text>${!feeder ? `<text class="network-label" text-anchor="middle" y="${r + 17}">${esc(n.type === "CONSUMER" ? n.name : n.id)}</text><text class="network-value" text-anchor="middle" y="${r + 32}">${n.type === "SOURCE" ? `${num(n.baseMW)} MW` : n.type === "CONSUMER" ? `${num(v.suppliedMW)} / ${num(v.demandMW)} MW` : ""}</text>` : ""}</g>`;
+      return `<g class="network-node ${failed ? "failed" : ""}" style="color:${color}" transform="translate(${p[0]} ${p[1]})" data-node="${esc(n.id)}" tabindex="0" role="button" aria-label="Inspect ${esc(n.name)}"><title>${esc(n.name)}, ${esc(v.status)}${n.type === "CONSUMER" ? `, ${num(v.suppliedMW)} / ${num(v.demandMW)} MW` : ""}, island ${n.island}</title>${failed ? '<circle class="halo" r="24"/>' : ""}${shape}<text class="node-text" text-anchor="middle" dominant-baseline="central" style="font-size:${feeder ? 7 : 12}px">${n.type === "SOURCE" ? "ϟ" : esc(n.id)}</text>${!feeder && n.type !== "JUNCTION" ? `<text class="network-label" text-anchor="middle" y="${r + 17}">${esc(n.type === "CONSUMER" ? n.name : n.id)}</text><text class="network-value" text-anchor="middle" y="${r + 32}">${n.type === "SOURCE" ? `${num(n.baseMW)} MW` : n.type === "CONSUMER" ? `${num(v.suppliedMW)} / ${num(v.demandMW)} MW` : ""}</text>` : ""}</g>`;
     })
     .join("");
-  return `<div class="map"><svg viewBox="0 0 780 470" role="img" aria-label="Grid topology. Green powered, amber limited, red disconnected.">${edges}${marks}</svg></div>`;
+  return `<div class="map"><svg viewBox="0 0 780 470" role="img" aria-label="Grid topology. Green lamps are powered, amber limited, red disconnected.">${edges}${marks}</svg></div>`;
 }
 function drawLargeMaps() {
   document.querySelectorAll("canvas[data-network]").forEach((canvas) => {
@@ -320,7 +343,7 @@ function drawLargeMaps() {
     for (const e of state.edges) {
       const a = pos.get(e.from),
         b = pos.get(e.to);
-      ctx.strokeStyle = e.active ? "#237052" : "#a53b53";
+      ctx.strokeStyle = e.active ? "#5a5a5a" : C.red;
       ctx.beginPath();
       ctx.moveTo(a[0] * sx, a[1] * sy);
       ctx.lineTo(b[0] * sx, b[1] * sy);
@@ -330,10 +353,10 @@ function drawLargeMaps() {
       const p = pos.get(n.id);
       ctx.fillStyle =
         n.failed || n.status === "DISCONNECTED"
-          ? "#ef526b"
+          ? C.red
           : n.status === "LIMITED"
-            ? "#eab63b"
-            : "#29c77a";
+            ? C.amber
+            : C.green;
       ctx.fillRect(p[0] * sx - 1, p[1] * sy - 1, 3, 3);
     }
   });
@@ -345,7 +368,7 @@ function draw3dMaps() {
     canvas.height = Math.max(1, Math.floor(box.height * scale));
     const ctx = canvas.getContext("2d"), pos = positions(state.nodes);
     let dragging = false, moved = false, last = null, points = [];
-    const color = (n) => n.failed || n.status === "DISCONNECTED" ? "#ef526b" : n.status === "LIMITED" ? "#eab63b" : "#29c77a";
+    const color = (n) => n.failed || n.status === "DISCONNECTED" ? C.red : n.status === "LIMITED" ? C.amber : C.green;
     const project = (n) => {
       const p = pos.get(n.id) || [390, 235];
       let x = (p[0] - 390) * 1.12, y = (p[1] - 235) * 1.12;
@@ -357,58 +380,58 @@ function draw3dMaps() {
       const factor = (560 / (760 + z2)) * scene3dCamera.zoom;
       return { x: box.width / 2 + x1 * factor, y: box.height / 2 + y1 * factor, z: z2, factor };
     };
-    const polygon = (pts, fill, stroke = "rgba(177,215,237,.3)") => { ctx.beginPath(); pts.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y)); ctx.closePath(); ctx.fillStyle=fill; ctx.fill(); ctx.strokeStyle=stroke; ctx.lineWidth=1; ctx.stroke(); };
+    const polygon = (pts, fill, stroke = "rgba(255,255,255,.22)") => { ctx.beginPath(); pts.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y)); ctx.closePath(); ctx.fillStyle=fill; ctx.fill(); ctx.strokeStyle=stroke; ctx.lineWidth=1; ctx.stroke(); };
     const building = (n, p, now) => {
       const s = Math.max(.72, p.factor) * 1.28, w = 25*s, h = 23*s, c = color(n), failed = n.failed || n.status === "DISCONNECTED";
       ctx.save(); ctx.translate(p.x,p.y);
-      const base = failed ? "#392331" : "#18334a";
+      const base = failed ? "#2a1211" : "#1f1f1f";
       if (n.type === "JUNCTION") {
-        ctx.strokeStyle = failed ? "#ef526b" : "#8aa1b8"; ctx.lineWidth=2*s;
+        ctx.strokeStyle = failed ? C.red : "#8a8a8a"; ctx.lineWidth=2*s;
         ctx.beginPath(); ctx.moveTo(-w*.55,6*s); ctx.lineTo(0,-h*1.45); ctx.lineTo(w*.55,6*s); ctx.moveTo(-w*.38,-h*.68);ctx.lineTo(w*.38,-h*.68);ctx.moveTo(-w*.55,6*s);ctx.lineTo(w*.55,6*s);ctx.stroke();
         ctx.fillStyle=c; ctx.beginPath();ctx.arc(0,-h*1.45,3*s,0,Math.PI*2);ctx.fill();
       } else if (n.type === "SOURCE") {
-        polygon([[-w,-h*.1],[w,-h*.1],[w,h*.6],[-w,h*.6]], base); polygon([[-w,-h*.1],[0,-h*.72],[w,-h*.1]], "#27516a");
-        for (const x of [-w*.48,w*.38]) { ctx.fillStyle="#536f84";ctx.fillRect(x,-h*1.05,7*s,h*.95);ctx.fillStyle="rgba(184,214,230,.16)";ctx.beginPath();ctx.arc(x+3*s,-h*1.16-(now/3500%1)*7*s,6*s,0,Math.PI*2);ctx.fill(); }
-        ctx.fillStyle="#ffda78";ctx.font=`${17*s}px sans-serif`;ctx.textAlign="center";ctx.fillText("⚡",0,h*.32);
+        polygon([[-w,-h*.1],[w,-h*.1],[w,h*.6],[-w,h*.6]], base); polygon([[-w,-h*.1],[0,-h*.72],[w,-h*.1]], "#333");
+        for (const x of [-w*.48,w*.38]) { ctx.fillStyle="#4a4a4a";ctx.fillRect(x,-h*1.05,7*s,h*.95);ctx.fillStyle="rgba(255,255,255,.12)";ctx.beginPath();ctx.arc(x+3*s,-h*1.16-(now/3500%1)*7*s,6*s,0,Math.PI*2);ctx.fill(); }
+        ctx.fillStyle=C.amber;ctx.font=`${17*s}px sans-serif`;ctx.textAlign="center";ctx.fillText("⚡",0,h*.32);
       } else if (/hospital/i.test(n.name) || n.id.startsWith("H")) {
-        polygon([[-w,-h],[w,-h],[w,h*.6],[-w,h*.6]], failed ? "#402b35" : "#e5edf1", "#8ca6b7"); polygon([[-w,-h],[0,-h*1.42],[w,-h]], failed ? "#603244" : "#c8dce5");
-        ctx.fillStyle=failed ? "#ef526b" : "#d64b5b";ctx.fillRect(-3*s,-h*.77,6*s,17*s);ctx.fillRect(-8*s,-h*.25,16*s,6*s);
+        polygon([[-w,-h],[w,-h],[w,h*.6],[-w,h*.6]], failed ? "#2a1211" : "#d9d9d9", "#8a8a8a"); polygon([[-w,-h],[0,-h*1.42],[w,-h]], failed ? "#4a1c1a" : "#ececec");
+        ctx.fillStyle=C.red;ctx.fillRect(-3*s,-h*.77,6*s,17*s);ctx.fillRect(-8*s,-h*.25,16*s,6*s);
       } else if (/industrial/i.test(n.name) || n.id.startsWith("I")) {
-        polygon([[-w,-h*.2],[w,-h*.2],[w,h*.6],[-w,h*.6]], base); polygon([[-w,-h*.2],[-w*.25,-h*.8],[0,-h*.2],[w*.25,-h*.8],[w,-h*.2]], "#396076");
-        ctx.fillStyle=failed ? "#ef526b" : "#b7d1e0"; for(let x=-w*.65;x<w*.7;x+=w*.5) ctx.fillRect(x,h*.05,w*.22,h*.18);
+        polygon([[-w,-h*.2],[w,-h*.2],[w,h*.6],[-w,h*.6]], base); polygon([[-w,-h*.2],[-w*.25,-h*.8],[0,-h*.2],[w*.25,-h*.8],[w,-h*.2]], "#333");
+        ctx.fillStyle=failed ? C.red : C.amber; for(let x=-w*.65;x<w*.7;x+=w*.5) ctx.fillRect(x,h*.05,w*.22,h*.18);
       } else {
-        polygon([[-w*.78,-h*.45],[w*.78,-h*.45],[w*.78,h*.6],[-w*.78,h*.6]], base); polygon([[-w,-h*.45],[0,-h*1.05],[w,-h*.45]], failed ? "#6b3040" : "#ba4d59");
-        ctx.fillStyle=failed ? "#5b2435" : "#f4d780";ctx.fillRect(-w*.23,h*.02,w*.28,h*.58);
+        polygon([[-w*.78,-h*.45],[w*.78,-h*.45],[w*.78,h*.6],[-w*.78,h*.6]], base); polygon([[-w,-h*.45],[0,-h*1.05],[w,-h*.45]], failed ? "#4a1c1a" : "#3a3a3a");
+        ctx.fillStyle=failed ? "#2a1211" : C.amber;ctx.fillRect(-w*.23,h*.02,w*.28,h*.58);
       }
-      if (failed) { ctx.strokeStyle="#ff657b";ctx.lineWidth=2*s;ctx.beginPath();ctx.moveTo(-w,-h*1.25);ctx.lineTo(w,h*.72);ctx.moveTo(w,-h*1.25);ctx.lineTo(-w,h*.72);ctx.stroke(); }
-      ctx.fillStyle="#d9ecf7";ctx.font=`${Math.max(9,10*s)}px ui-sans-serif`;ctx.textAlign="center";ctx.textBaseline="alphabetic";ctx.fillText(n.type === "CONSUMER" ? n.name : n.id,0,h*.6+12*s);
+      if (failed) { ctx.strokeStyle=C.red;ctx.lineWidth=2*s;ctx.beginPath();ctx.moveTo(-w,-h*1.25);ctx.lineTo(w,h*.72);ctx.moveTo(w,-h*1.25);ctx.lineTo(-w,h*.72);ctx.stroke(); }
+      ctx.fillStyle=C.text;ctx.font=`${Math.max(10,11*s)}px Bahnschrift, sans-serif`;ctx.textAlign="center";ctx.textBaseline="alphabetic";ctx.fillText(n.type === "CONSUMER" ? n.name : n.id,0,h*.6+12*s);
       ctx.restore();
     };
     const render = (now) => {
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, box.width, box.height);
       const horizon = box.height * .56;
-      const sky = ctx.createLinearGradient(0,0,0,box.height);sky.addColorStop(0,"#071322");sky.addColorStop(.52,"#173550");sky.addColorStop(.53,"#132d3b");sky.addColorStop(1,"#091620");ctx.fillStyle=sky;ctx.fillRect(0,0,box.width,box.height);
-      ctx.strokeStyle = "rgba(99,174,179,.15)"; ctx.lineWidth = 1;
+      const sky = ctx.createLinearGradient(0,0,0,box.height);sky.addColorStop(0,"#000");sky.addColorStop(.55,"#0d0d0d");sky.addColorStop(.551,"#080808");sky.addColorStop(1,"#000");ctx.fillStyle=sky;ctx.fillRect(0,0,box.width,box.height);
+      ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
       for (let i = -12; i <= 12; i++) { ctx.beginPath();ctx.moveTo(box.width/2+i*42, horizon);ctx.lineTo(box.width/2+i*110,box.height);ctx.stroke();ctx.beginPath();ctx.moveTo(0,horizon+i*17);ctx.lineTo(box.width,horizon+i*17);ctx.stroke(); }
       const projected = new Map(state.nodes.map((n) => [n.id, project(n)]));
       for (const e of state.edges) {
         const a = projected.get(e.from), b = projected.get(e.to); if (!a || !b) continue;
         const active = e.active, flow = Math.abs(e.flowMW) > 0.000001;
-        ctx.strokeStyle = "rgba(3,11,18,.54)"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(a.x,a.y+5);ctx.lineTo(b.x,b.y+5);ctx.stroke();
-        ctx.strokeStyle = !active ? "rgba(239,82,107,.56)" : flow ? "rgba(93,227,244,.76)" : "rgba(93,119,151,.48)";
+        ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(a.x,a.y+5);ctx.lineTo(b.x,b.y+5);ctx.stroke();
+        ctx.strokeStyle = !active ? "rgba(240,82,77,.7)" : flow ? "rgba(236,236,236,.85)" : "rgba(90,90,90,.7)";
         ctx.lineWidth = !active ? 1.4 : 1 + Math.min(3, Math.abs(e.flowMW) / Math.max(1, e.capacityMW) * 3);
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         if (active && flow) {
           const t = ((now / 1350 + e.capacityMW * .017) % 1 + 1) % 1;
           const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
-          const glow=ctx.createRadialGradient(px,py,0,px,py,8);glow.addColorStop(0,"#ffffff");glow.addColorStop(.25,"#b9f7ff");glow.addColorStop(1,"rgba(32,201,223,0)");ctx.fillStyle=glow;ctx.beginPath();ctx.arc(px,py,8,0,Math.PI*2);ctx.fill();
+          const glow=ctx.createRadialGradient(px,py,0,px,py,8);glow.addColorStop(0,"#ffffff");glow.addColorStop(.3,"rgba(255,255,255,.6)");glow.addColorStop(1,"rgba(255,255,255,0)");ctx.fillStyle=glow;ctx.beginPath();ctx.arc(px,py,8,0,Math.PI*2);ctx.fill();
         }
       }
       points = state.nodes.map((n) => ({ n, p: projected.get(n.id) })).sort((a,b) => a.p.z - b.p.z);
       for (const { n, p } of points) building(n,p,now);
       const repair = state.repairs.find((r)=>r.status==="IN_PROGRESS");
-      if (repair) { const n=state.nodes.find((x)=>x.id===repair.id); const p=n&&project(n); if(p){ctx.fillStyle="#eab63b";ctx.fillRect(p.x+18*p.factor,p.y+5*p.factor,13,7);ctx.fillStyle="#182634";ctx.fillRect(p.x+21*p.factor,p.y+8*p.factor,6,3);ctx.fillText("REPAIR",p.x+25*p.factor,p.y+24*p.factor);} }
+      if (repair) { const n=state.nodes.find((x)=>x.id===repair.id); const p=n&&project(n); if(p){ctx.fillStyle=C.amber;ctx.fillRect(p.x+18*p.factor,p.y+5*p.factor,13,7);ctx.fillStyle="#182634";ctx.fillRect(p.x+21*p.factor,p.y+8*p.factor,6,3);ctx.fillText("Repair",p.x+25*p.factor,p.y+24*p.factor);} }
       scene3dFrame = requestAnimationFrame(render);
     };
     canvas.addEventListener("pointerdown", (e) => { dragging = true; moved = false; last = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
@@ -445,7 +468,7 @@ function demandChart() {
         `${i ? "L" : "M"}${40 + ((p.time - start) / (end - start)) * 820},${91 - (p.demandMW / max) * 75}`,
     )
     .join(" ");
-  return `<svg class="chart" viewBox="0 0 900 120" role="img" aria-label="Backend 24-hour demand forecast in MW">${[0, 0.5, 1].map((t) => `<line class="gridline" x1="40" x2="860" y1="${91 - t * 75}" y2="${91 - t * 75}"/><text x="2" y="${95 - t * 75}">${num(max * t, 0)}</text>`).join("")}<path d="${path}" fill="none" stroke="#20c9df" stroke-width="2"/>${points
+  return `<svg class="chart" viewBox="0 0 900 120" role="img" aria-label="Backend 24-hour demand forecast in MW">${[0, 0.5, 1].map((t) => `<line class="gridline" x1="40" x2="860" y1="${91 - t * 75}" y2="${91 - t * 75}"/><text x="2" y="${95 - t * 75}">${num(max * t, 0)}</text>`).join("")}<path d="${path}" fill="none" stroke="#ececec" stroke-width="1.75"/>${points
     .filter((_, i) => i % 6 === 0)
     .map(
       (p) =>
@@ -455,9 +478,9 @@ function demandChart() {
 }
 function lowerPanel() {
   return `<section class="panel lower"><div class="tabs" role="tablist" aria-label="Simulation detail">${[
-    ["Timeline", "Event Timeline"],
-    ["Demand", "24-hour Demand Chart"],
-    ["Repairs", "Repair Queue"],
+    ["Timeline", "Event timeline"],
+    ["Demand", "24-hour demand"],
+    ["Repairs", "Repair queue"],
   ]
     .map(
       ([key, title]) =>
@@ -465,7 +488,7 @@ function lowerPanel() {
     )
     .join(
       "",
-    )}<span class="right">${ui.bottom === "Demand" ? "MODELLED DEMAND FORECAST" : "LIVE EVENT STREAM"}</span></div><div class="timeline-body"><div class="event-list">${ui.bottom === "Timeline" ? eventRows() : ui.bottom === "Repairs" ? repairsView() : demandChart()}</div><div class="repair-preview">${ui.bottom === "Demand" ? `<div class="label">Forecast peak</div><p class="mono" style="font-size:23px">${num(state.forecast.peakMW)} MW</p><span class="small muted">${esc(state.forecast.peakClock)} SIM · demand only</span><p class="small muted">Current regional spikes persist in this forecast.</p>` : `<div class="label">Repair queue</div>${repairsView()}`}</div></div></section>`;
+    )}<span class="right">${ui.bottom === "Demand" ? "Modelled from the hourly profile" : "Newest first"}</span></div><div class="timeline-body"><div class="event-list">${ui.bottom === "Timeline" ? eventRows() : ui.bottom === "Repairs" ? repairsView() : demandChart()}</div><div class="repair-preview">${ui.bottom === "Demand" ? `<div class="label">Forecast peak</div><p class="mono" style="font-size:23px">${num(state.forecast.peakMW)} MW</p><span class="small muted">at ${esc(state.forecast.peakClock)}, demand only</span><p class="small muted">Current regional spikes persist in this forecast.</p>` : `<div class="label">Repair queue</div>${repairsView()}`}</div></div></section>`;
 }
 function vulnerabilityPage() {
   const v = ui.vulnerability;
@@ -474,25 +497,25 @@ function vulnerabilityPage() {
       "Vulnerability Report",
       "Identify weak points before they become outages.",
     ) +
-    `<div class="stats-grid"><section class="panel stat-card danger-card"><div class="muted">Critical nodes</div><strong class="mono red">${v ? num(v.nodes.length, 0) : "—"}</strong><p>Articulation points in the surviving grid.</p></section><section class="panel stat-card warning-card"><div class="muted">Single-point-of-failure lines</div><strong class="mono amber">${v ? num(v.bridges.length, 0) : "—"}</strong><p>Bridges with no alternate connection.</p></section><section class="panel stat-card"><div class="muted">Grid resilience score</div><strong class="cyan">Unavailable</strong><p>No scoring model is defined in the project brief.</p></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Vulnerable assets</h3><p>Select an asset to inspect its exposure</p></div><button class="primary" data-action="vulnerabilities">Refresh analysis</button></div>${v ? `<div class="table-wrap"><table><thead><tr><th>Node / Line</th><th>Type</th><th>Areas losing source connectivity</th><th>Demand exposed</th><th></th></tr></thead><tbody>${[...v.nodes.map((n) => ({ ...n, type: "node" })), ...v.bridges.map((n) => ({ ...n, type: "edge" }))].map((n) => `<tr><td class="mono">${esc(n.id)}</td><td>${n.type === "node" ? "Articulation" : "Bridge"}</td><td>${n.areasAffected.map((id) => esc(state.nodes.find((c) => c.id === id)?.name || id)).join(", ") || "No new source loss"}</td><td class="mono">${num(n.affectedMW)} MW</td><td><button data-fail-id="${esc(n.id)}" data-fail-type="${n.type}" class="${n.affectedMW > 0 ? "danger" : ""}">Simulate failure</button></td></tr>`).join("")}</tbody></table></div><p class="panel-note">${esc(v.basis)}</p>` : '<div class="loading-line"><span class="spinner"></span> Computing articulation points and bridges…</div>'}</section><section class="panel"><div class="panel-head"><div><h3>Network exposure</h3><p>Connectivity analysis · current surviving topology</p></div></div><div class="mini-map">${networkMap(true)}</div><div class="panel-body"><div class="selected-info"><h4>What “affected” means</h4><p class="muted small">A consumer currently connected to a source would lose every source path if this asset failed. This is a connectivity report; capacity shortages are measured by the failure simulation.</p></div></div></section></div>`
+    `<div class="stats-grid"><section class="panel stat-card danger-card"><div class="muted">Critical nodes</div><strong class="mono red">${v ? num(v.nodes.length, 0) : "—"}</strong><p>Articulation points in the surviving grid.</p></section><section class="panel stat-card warning-card"><div class="muted">Single-point-of-failure lines</div><strong class="mono amber">${v ? num(v.bridges.length, 0) : "—"}</strong><p>Bridges with no alternate connection.</p></section><section class="panel stat-card"><div class="muted">Grid resilience score</div><strong class="cyan">Unavailable</strong><p>No scoring model is defined in the project brief.</p></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Vulnerable assets</h3><p>Select an asset to inspect its exposure</p></div><button class="primary" data-action="vulnerabilities">Refresh analysis</button></div>${v ? `<div class="table-wrap"><table><thead><tr><th>Node / Line</th><th>Type</th><th>Areas losing source connectivity</th><th>Demand exposed</th><th></th></tr></thead><tbody>${[...v.nodes.map((n) => ({ ...n, type: "node" })), ...v.bridges.map((n) => ({ ...n, type: "edge" }))].map((n) => `<tr><td class="mono">${esc(n.id)}</td><td>${n.type === "node" ? "Articulation" : "Bridge"}</td><td>${n.areasAffected.map((id) => esc(state.nodes.find((c) => c.id === id)?.name || id)).join(", ") || "No new source loss"}</td><td class="mono">${num(n.affectedMW)} MW</td><td><button data-fail-id="${esc(n.id)}" data-fail-type="${n.type}" class="${n.affectedMW > 0 ? "danger" : ""}">Simulate failure</button></td></tr>`).join("")}</tbody></table></div><p class="panel-note">${esc(v.basis)}</p>` : '<div class="loading-line"><span class="spinner"></span> Computing articulation points and bridges…</div>'}</section><section class="panel"><div class="panel-head"><div><h3>Network exposure</h3><p>Connectivity analysis, current surviving topology</p></div></div><div class="mini-map">${networkMap(true)}</div><div class="panel-body"><div class="selected-info"><h4>What “affected” means</h4><p class="muted small">A consumer currently connected to a source would lose every source path if this asset failed. This is a connectivity report; capacity shortages are measured by the failure simulation.</p></div></div></section></div>`
     + contingencyPanel()
   );
 }
 function contingencyPanel() {
   const c = ui.contingency;
-  return `<section class="panel" style="margin-top:18px"><div class="panel-head"><div><h3>N−1 contingency ranking</h3><p>Priority-tiered Dinic flow rerun independently for each candidate.</p></div><button class="primary" data-action="contingencies">Run N−1 analysis</button></div>${c ? `<p class="panel-note">${esc(c.basis)} · ${esc(c.scope)}</p><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Asset</th><th>Type</th><th>Supply after failure</th><th>Lost supply</th></tr></thead><tbody>${c.ranked.slice(0,20).map((r,i) => `<tr><td>${i+1}</td><td class="mono">${esc(r.id)}</td><td>${esc(r.type)}</td><td class="mono">${num(r.suppliedMW)} MW</td><td class="mono ${r.lostMW ? "red" : "green"}">${num(r.lostMW)} MW</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Runs real max-flow recomputations; benchmark-sized grids use a documented bounded candidate scope.</p>'}</section>`;
+  return `<section class="panel" style="margin-top:18px"><div class="panel-head"><div><h3>N−1 contingency ranking</h3><p>Priority-tiered Dinic flow rerun independently for each candidate.</p></div><button class="primary" data-action="contingencies">Run N−1 analysis</button></div>${c ? `<p class="panel-note">${esc(c.basis)}, ${esc(c.scope)}</p><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Asset</th><th>Type</th><th>Supply after failure</th><th>Lost supply</th></tr></thead><tbody>${c.ranked.slice(0,20).map((r,i) => `<tr><td>${i+1}</td><td class="mono">${esc(r.id)}</td><td>${esc(r.type)}</td><td class="mono">${num(r.suppliedMW)} MW</td><td class="mono ${r.lostMW ? "red" : "green"}">${num(r.lostMW)} MW</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Runs real max-flow recomputations; benchmark-sized grids use a documented bounded candidate scope.</p>'}</section>`;
 }
 function bars(data, keys, labels) {
   const max =
     Math.max(...data.flatMap((d) => keys.map((k) => d[k])), 0.01) * 1.18;
-  return `<svg viewBox="0 0 600 250" role="img" aria-label="Measured benchmark timings in milliseconds">${[0, 0.25, 0.5, 0.75, 1].map((t) => `<line x1="42" x2="585" y1="${208 - t * 175}" y2="${208 - t * 175}" stroke="#283347"/><text x="0" y="${212 - t * 175}">${num(max * t, 1)}</text>`).join("")}${data
+  return `<svg viewBox="0 0 600 250" role="img" aria-label="Measured benchmark timings in milliseconds">${[0, 0.25, 0.5, 0.75, 1].map((t) => `<line x1="42" x2="585" y1="${208 - t * 175}" y2="${208 - t * 175}" stroke="#262626"/><text x="0" y="${212 - t * 175}">${num(max * t, 1)}</text>`).join("")}${data
     .map((d, i) => {
       const x = 110 + i * 180;
       return (
         keys
           .map((k, j) => {
             const h = (d[k] / max) * 175;
-            return `<rect x="${x + j * 43}" y="${208 - h}" width="30" height="${Math.max(0.6, h)}" rx="2" fill="${j ? "#617797" : "#20c9df"}"/><text x="${x + j * 43 + 15}" y="${198 - h}" text-anchor="middle">${num(d[k], 2)}</text>`;
+            return `<rect x="${x + j * 43}" y="${208 - h}" width="30" height="${Math.max(0.6, h)}" fill="${j ? "#5a5a5a" : "#ececec"}"/><text x="${x + j * 43 + 15}" y="${198 - h}" text-anchor="middle">${num(d[k], 2)}</text>`;
           })
           .join("") +
         `<text x="${x + 36}" y="235" text-anchor="middle">${esc(labels[i])}</text>`
@@ -508,7 +531,7 @@ function benchmarkPage() {
       "Compare event queues and failure recovery at scale. Measured C workloads.",
       `<button class="primary" data-action="benchmark" ${ui.benchBusy ? "disabled" : ""}>${ui.benchBusy ? "Running measured workloads…" : "Run benchmark"}</button>`,
     ) +
-    `<div class="equal-columns"><section class="panel"><div class="panel-head"><div><h3>Fibonacci heap vs Binary heap</h3><p>Insert + extract · milliseconds · lower is better</p></div></div><div class="legend"><span><i style="background:var(--cyan)"></i>Fibonacci heap</span><span><i style="background:var(--slate)"></i>Binary heap</span></div><div class="bench-chart">${
+    `<div class="equal-columns"><section class="panel"><div class="panel-head"><div><h3>Fibonacci heap vs Binary heap</h3><p>Insert and extract, in milliseconds. Lower is better</p></div></div><div class="legend"><span><i style="background:var(--text)"></i>Fibonacci heap</span><span><i style="background:var(--slate)"></i>Binary heap</span></div><div class="bench-chart">${
       b
         ? bars(
             b.heaps,
@@ -516,7 +539,7 @@ function benchmarkPage() {
             b.heaps.map((x) => `${num(x.operations, 0)} ops`),
           )
         : '<div class="empty">Run a benchmark to obtain measurements.</div>'
-    }</div><p class="panel-note">No illustrative timings. Allocation costs are included.</p></section><section class="panel"><div class="panel-head"><div><h3>Recompute time after failure</h3><p>Complete priority allocation and structure rebuild</p></div></div><div class="legend"><span><i style="background:var(--cyan)"></i>Median</span><span><i style="background:var(--slate)"></i>Maximum</span></div><div class="bench-chart">${
+    }</div><p class="panel-note">No illustrative timings. Allocation costs are included.</p></section><section class="panel"><div class="panel-head"><div><h3>Recompute time after failure</h3><p>Complete priority allocation and structure rebuild</p></div></div><div class="legend"><span><i style="background:var(--text)"></i>Median</span><span><i style="background:var(--slate)"></i>Maximum</span></div><div class="bench-chart">${
       b
         ? bars(
             b.recompute,
@@ -524,7 +547,7 @@ function benchmarkPage() {
             b.recompute.map((x) => `${num(x.nodes, 0)} nodes`),
           )
         : '<div class="empty">No measured results yet.</div>'
-    }</div><p class="panel-note">Interactive target: under 200 ms on the 1000-node grid.</p></section></div><div class="two-column lower"><section class="panel"><div class="panel-head"><div><h3>Operations &amp; asymptotic complexity</h3><p>Heap bounds are amortized where marked</p></div></div><table><thead><tr><th>Operation</th><th>Fibonacci heap</th><th>Binary heap</th></tr></thead><tbody><tr><td>Insert</td><td class="mono cyan">O(1) amortized</td><td class="mono">O(log n)</td></tr><tr><td>Extract minimum</td><td class="mono cyan">O(log n) amortized</td><td class="mono">O(log n)</td></tr><tr><td>Decrease key</td><td class="mono cyan">O(1) amortized</td><td>Not used by this benchmark</td></tr><tr><td>Dinic max-flow</td><td colspan="2" class="mono">O(V²E) per invocation</td></tr></tbody></table><p class="panel-note">A sink is added for each consumer in RB-tree order on the persistent residual graph.</p></section><section class="panel"><div class="panel-head"><h3>Benchmark runner</h3>${chip(ui.benchBusy ? "Running" : b ? "Measured" : "Ready", ui.benchBusy ? "info" : "")}</div><div class="panel-body">${ui.benchBusy ? '<div class="loading-line"><span class="spinner"></span> Running C benchmarks…</div>' : b ? `<p class="mono small">${esc(b.environment)}</p><p class="muted small">Seed ${b.seed} · ${b.repetitions} trials · medians</p>${b.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join("")}<button data-action="download-benchmark">Download measured JSON</button>` : '<p class="muted">Measurements appear after the run completes.</p>'}</div></section></div>`
+    }</div><p class="panel-note">Interactive target: under 200 ms on the 1000-node grid.</p></section></div><div class="two-column lower"><section class="panel"><div class="panel-head"><div><h3>Operations &amp; asymptotic complexity</h3><p>Heap bounds are amortized where marked</p></div></div><table><thead><tr><th>Operation</th><th>Fibonacci heap</th><th>Binary heap</th></tr></thead><tbody><tr><td>Insert</td><td class="mono cyan">O(1) amortized</td><td class="mono">O(log n)</td></tr><tr><td>Extract minimum</td><td class="mono cyan">O(log n) amortized</td><td class="mono">O(log n)</td></tr><tr><td>Decrease key</td><td class="mono cyan">O(1) amortized</td><td>Not used by this benchmark</td></tr><tr><td>Dinic max-flow</td><td colspan="2" class="mono">O(V²E) per invocation</td></tr></tbody></table><p class="panel-note">A sink is added for each consumer in RB-tree order on the persistent residual graph.</p></section><section class="panel"><div class="panel-head"><h3>Benchmark runner</h3>${chip(ui.benchBusy ? "Running" : b ? "Measured" : "Ready", ui.benchBusy ? "info" : "")}</div><div class="panel-body">${ui.benchBusy ? '<div class="loading-line"><span class="spinner"></span> Running C benchmarks…</div>' : b ? `<p class="mono small">${esc(b.environment)}</p><p class="muted small">Seed ${b.seed}, ${b.repetitions} trials, medians</p>${b.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join("")}<button data-action="download-benchmark">Download measured JSON</button>` : '<p class="muted">Measurements appear after the run completes.</p>'}</div></section></div>`
   );
 }
 function setupPage() {
@@ -535,9 +558,9 @@ function setupPage() {
       `<div class="dataset-select"><select id="dataset-select" aria-label="Dataset">${[
         ["demo", "Teaching demo"],
         ["ieee14", "IEEE 14-bus adaptation"],
-        ["random100", "Random · 100 nodes"],
-        ["random1000", "Random · 1000 nodes"],
-        ["random5000", "Random · 5000 nodes"],
+        ["random100", "Random, 100 nodes"],
+        ["random1000", "Random, 1,000 nodes"],
+        ["random5000", "Random, 5,000 nodes"],
       ]
         .map(
           ([v, t]) =>
@@ -547,7 +570,7 @@ function setupPage() {
           "",
         )}</select><button class="primary" data-action="load-dataset">Load grid</button></div>`,
     ) +
-    `<div class="setup-grid"><section class="panel file-card"><div><h3>nodes.csv</h3><span class="muted small">${ui.nodesFile ? esc(ui.nodesFile.name) : "Choose node data"}</span></div><input id="nodes-upload" type="file" accept=".csv,text/csv" aria-label="Upload nodes.csv"></section><section class="panel file-card"><div><h3>edges.csv</h3><span class="muted small">${ui.edgesFile ? esc(ui.edgesFile.name) : "Choose edge data"}</span></div><input id="edges-upload" type="file" accept=".csv,text/csv" aria-label="Upload edges.csv"></section><section class="panel preview"><div class="panel-head"><div><h3>Loaded graph preview</h3><p>Current validated network</p></div>${chip("Valid grid")}</div><div class="mini-map">${networkMap(true)}</div><div class="panel-body"><div class="supply-stats"><div><span class="label">Nodes</span><strong class="mono">${state.summary.nodes}</strong></div><div><span class="label">Links</span><strong class="mono">${state.summary.edges}</strong></div></div><div class="notice">${state.notices.map(esc).join("<br>")}</div></div></section><section class="panel"><div class="panel-head"><div><h3>Nodes preview</h3><p class="mono">id, name, type, value_MW, priority</p></div></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Type</th><th>Base MW</th><th>Priority</th></tr></thead><tbody>${state.nodes.map((n) => `<tr><td class="mono">${esc(n.id)}</td><td>${n.type}</td><td class="mono">${num(n.baseMW)}</td><td>${n.priority}</td></tr>`).join("")}</tbody></table></div></section><section class="panel"><div class="panel-head"><div><h3>Edges preview</h3><p class="mono">from, to, capacity_MW</p></div></div><div class="table-wrap"><table><thead><tr><th>From</th><th>To</th><th>Capacity MW</th></tr></thead><tbody>${state.edges.map((e) => `<tr><td class="mono">${esc(e.from)}</td><td class="mono">${esc(e.to)}</td><td class="mono">${num(e.capacityMW)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel" style="grid-column:1 / -1"><div class="panel-head"><div><h3>CSV validation</h3><p>Unique IDs · known endpoints · finite positive line capacities · valid consumer priorities</p></div><button class="primary" data-action="import" ${!ui.nodesFile || !ui.edgesFile ? "disabled" : ""}>Validate &amp; apply grid</button></div><p class="panel-note">Files are parsed by C. A failed import preserves the running grid. CSV supports quoted fields and CRLF; embedded newlines inside fields are unsupported.</p></section></div>`
+    `<div class="setup-grid"><section class="panel file-card"><div><h3>nodes.csv</h3><span class="muted small">${ui.nodesFile ? esc(ui.nodesFile.name) : "Choose node data"}</span></div><input id="nodes-upload" type="file" accept=".csv,text/csv" aria-label="Upload nodes.csv"></section><section class="panel file-card"><div><h3>edges.csv</h3><span class="muted small">${ui.edgesFile ? esc(ui.edgesFile.name) : "Choose edge data"}</span></div><input id="edges-upload" type="file" accept=".csv,text/csv" aria-label="Upload edges.csv"></section><section class="panel preview"><div class="panel-head"><div><h3>Loaded graph preview</h3><p>Current validated network</p></div>${chip("Valid grid")}</div><div class="mini-map">${networkMap(true)}</div><div class="panel-body"><div class="supply-stats"><div><span class="label">Nodes</span><strong class="mono">${state.summary.nodes}</strong></div><div><span class="label">Links</span><strong class="mono">${state.summary.edges}</strong></div></div><div class="notice">${state.notices.map(esc).join("<br>")}</div></div></section><section class="panel"><div class="panel-head"><div><h3>Nodes preview</h3><p class="mono">id, name, type, value_MW, priority</p></div></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Type</th><th>Base MW</th><th>Priority</th></tr></thead><tbody>${state.nodes.map((n) => `<tr><td class="mono">${esc(n.id)}</td><td>${n.type}</td><td class="mono">${num(n.baseMW)}</td><td>${n.priority}</td></tr>`).join("")}</tbody></table></div></section><section class="panel"><div class="panel-head"><div><h3>Edges preview</h3><p class="mono">from, to, capacity_MW</p></div></div><div class="table-wrap"><table><thead><tr><th>From</th><th>To</th><th>Capacity MW</th></tr></thead><tbody>${state.edges.map((e) => `<tr><td class="mono">${esc(e.from)}</td><td class="mono">${esc(e.to)}</td><td class="mono">${num(e.capacityMW)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel" style="grid-column:1 / -1"><div class="panel-head"><div><h3>CSV validation</h3><p>Checks for unique IDs, known endpoints, positive line capacities and valid consumer priorities</p></div><button class="primary" data-action="import" ${!ui.nodesFile || !ui.edgesFile ? "disabled" : ""}>Validate &amp; apply grid</button></div><p class="panel-note">Files are parsed by C. A failed import preserves the running grid. CSV supports quoted fields and CRLF; embedded newlines inside fields are unsupported.</p></section></div>`
   );
 }
 function comparisonPage() {
@@ -568,7 +591,7 @@ function systemPage() {
       "System states & demo",
       "Run a guided failure sequence and export the actual simulation state.",
     ) +
-    `<div class="state-grid"><section class="panel state-card"><span class="label">Dataset</span><div class="state-icon">${icon("upload")}</div><h3>${esc(state.dataset)} loaded</h3><p>${state.summary.nodes} nodes and ${state.summary.edges} links from backend CSV validation.</p><button class="primary" data-action="sample">Load sample grid</button></section><section class="panel state-card"><span class="label">Recomputation</span><div class="state-icon">${icon("spike")}</div><h3>${num(state.summary.recomputeMs, 2)} ms</h3><p>Last measured demand, DSU, residual flow, RB tree and overload ranking recomputation.</p>${chip("Backend measurement", "info")}</section><section class="panel state-card"><span class="label">Connectivity</span><div class="state-icon ${disconnected ? "red" : "green"}">${icon(disconnected ? "warning" : "check")}</div><h3>${disconnected ? "No supply to consumer" : "Consumers supplied"}</h3><p>${disconnected ? `${esc(disconnected.name)} · ${num(disconnected.suppliedMW)} / ${num(disconnected.demandMW)} MW` : `${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW served`}</p><button data-page="Vulnerability Report">Inspect vulnerability report</button></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Demo mode · scripted failure sequence</h3><p>Normal → S4 failure → demand spike → crew restoration</p></div><button class="primary" data-action="demo">${icon("play")} &nbsp; Run demo</button></div><div class="panel-body"><div class="sequence">${[
+    `<div class="state-grid"><section class="panel state-card"><span class="label">Dataset</span><div class="state-icon">${icon("upload")}</div><h3>${esc(state.dataset)} loaded</h3><p>${state.summary.nodes} nodes and ${state.summary.edges} links from backend CSV validation.</p><button class="primary" data-action="sample">Load sample grid</button></section><section class="panel state-card"><span class="label">Recomputation</span><div class="state-icon">${icon("spike")}</div><h3>${num(state.summary.recomputeMs, 2)} ms</h3><p>Last measured demand, DSU, residual flow, RB tree and overload ranking recomputation.</p>${chip("Backend measurement", "info")}</section><section class="panel state-card"><span class="label">Connectivity</span><div class="state-icon ${disconnected ? "red" : "green"}">${icon(disconnected ? "warning" : "check")}</div><h3>${disconnected ? "No supply to consumer" : "Consumers supplied"}</h3><p>${disconnected ? `${esc(disconnected.name)}, ${num(disconnected.suppliedMW)} / ${num(disconnected.demandMW)} MW` : `${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW served`}</p><button data-page="Vulnerability Report">Inspect vulnerability report</button></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Scripted failure sequence</h3><p>Normal → S4 failure → demand spike → crew restoration</p></div><button class="primary" data-action="demo">${icon("play")} &nbsp; Run demo</button></div><div class="panel-body"><div class="sequence">${[
       ["Load grid", "Validate the teaching network"],
       ["Fail S4", "Detect islands and reroute"],
       ["Spike demand", "Allocate hospital priority first"],
@@ -580,7 +603,7 @@ function systemPage() {
       )
       .join(
         "",
-      )}</div><p class="muted small">The C event queue owns every transition. Play, pause and step work throughout the sequence.</p><div class="notice">${esc(state.events.at(-1)?.message || "")}</div></div></section><section class="panel"><div class="panel-head"><div><h3>Download report</h3><p>Current snapshot · ${esc(state.clock)} SIM</p></div>${chip("Ready")}</div><div class="panel-body export-links"><button data-action="events-csv">${icon("download")} &nbsp; Event timeline<small>CSV · timestamped backend log</small></button><button data-action="status-csv">${icon("download")} &nbsp; Consumer status<small>CSV · supply, demand, priority and status</small></button><button class="primary" data-action="report">${icon("download")} &nbsp; Full incident report<small>JSON · topology, events, forecast and current state</small></button></div></section></div>`
+      )}</div><p class="muted small">The C event queue owns every transition. Play, pause and step work throughout the sequence.</p><div class="notice">${esc(state.events.at(-1)?.message || "")}</div></div></section><section class="panel"><div class="panel-head"><div><h3>Download report</h3><p>Current snapshot at ${esc(state.clock)}</p></div>${chip("Ready")}</div><div class="panel-body export-links"><button data-action="events-csv">${icon("download")} &nbsp; Event timeline<small>CSV, timestamped backend log</small></button><button data-action="status-csv">${icon("download")} &nbsp; Consumer status<small>CSV, supply, demand, priority and status</small></button><button class="primary" data-action="report">${icon("download")} &nbsp; Full incident report<small>JSON, topology, events, forecast and current state</small></button></div></section></div>`
   );
 }
 
@@ -631,13 +654,13 @@ function openFault(edge = false, id = null) {
   ui.faultEdge = edge;
   dialog(
     edge ? "Fail transmission line" : "Fail substation",
-    `<label class="form-field">${edge ? "Transmission line" : "Grid node"}<select id="fault-target">${list.map((n) => `<option value="${esc(n.id)}" ${n.id === selectId ? "selected" : ""}>${esc(n.id)} · ${edge ? `${esc(n.from)} ↔ ${esc(n.to)} · ${num(n.capacityMW)} MW` : esc(n.name)}${n.failed ? " (already failed)" : ""}</option>`).join("")}</select></label><p class="muted small">The backend will isolate this asset, recompute allocation, and queue a crew repair.</p>`,
+    `<label class="form-field">${edge ? "Transmission line" : "Grid node"}<select id="fault-target">${list.map((n) => `<option value="${esc(n.id)}" ${n.id === selectId ? "selected" : ""}>${esc(n.id)}, ${edge ? `${esc(n.from)} ↔ ${esc(n.to)}, ${num(n.capacityMW)} MW` : esc(n.name)}${n.failed ? " (already failed)" : ""}</option>`).join("")}</select></label><p class="muted small">The backend will isolate this asset, recompute allocation, and queue a crew repair.</p>`,
   );
 }
 function openSpike() {
   dialog(
     "Regional demand spike",
-    `<label class="form-field">From consumer area<select id="range-from">${state.consumers.map((n) => `<option value="${n.area}" ${n.area === (ui.from ?? state.consumers[0].area) ? "selected" : ""}>${n.area} · ${esc(n.name)}</option>`).join("")}</select></label><label class="form-field">Through consumer area<select id="range-to">${state.consumers.map((n) => `<option value="${n.area}" ${n.area === (ui.to ?? state.consumers.at(-1).area) ? "selected" : ""}>${n.area} · ${esc(n.name)}</option>`).join("")}</select></label><label class="form-field">Increase (%)<input id="range-percent" type="number" min="0" max="100" value="${ui.percent}"></label><p class="muted small">Range indices follow consumer CSV row order. Demand spikes persist until the grid is reset.</p>`,
+    `<label class="form-field">From consumer area<select id="range-from">${state.consumers.map((n) => `<option value="${n.area}" ${n.area === (ui.from ?? state.consumers[0].area) ? "selected" : ""}>${n.area}, ${esc(n.name)}</option>`).join("")}</select></label><label class="form-field">Through consumer area<select id="range-to">${state.consumers.map((n) => `<option value="${n.area}" ${n.area === (ui.to ?? state.consumers.at(-1).area) ? "selected" : ""}>${n.area}, ${esc(n.name)}</option>`).join("")}</select></label><label class="form-field">Increase (%)<input id="range-percent" type="number" min="0" max="100" value="${ui.percent}"></label><p class="muted small">Range indices follow consumer CSV row order. Demand spikes persist until the grid is reset.</p>`,
     "confirm-spike",
     "Apply range spike",
   );
@@ -647,7 +670,7 @@ function inspectNode(id) {
   if (!n) return;
   dialog(
     esc(n.name),
-    `<p class="mono">${esc(n.id)} · ${n.type} · island ${n.island}</p><p>${n.type === "CONSUMER" ? `${num(n.suppliedMW)} / ${num(n.demandMW)} MW · ${esc(statusLabel(n))}` : n.type === "SOURCE" ? `${num(n.baseMW)} MW generation capacity` : n.failed ? "Failed substation" : "Operational substation"}</p><p class="muted small">Repairs are automatically queued after a fault.</p><input type="hidden" id="inspect-id" value="${esc(id)}">`,
+    `<p class="mono">${esc(n.id)}, ${n.type}, island ${n.island}</p><p>${n.type === "CONSUMER" ? `${num(n.suppliedMW)} / ${num(n.demandMW)} MW, ${esc(statusLabel(n))}` : n.type === "SOURCE" ? `${num(n.baseMW)} MW generation capacity` : n.failed ? "Failed substation" : "Operational substation"}</p><p class="muted small">Repairs are automatically queued after a fault.</p><input type="hidden" id="inspect-id" value="${esc(id)}">`,
     n.failed ? "show-repairs" : "inspect-fail",
     n.failed ? "View repair queue" : "Fail this node",
   );
@@ -657,7 +680,7 @@ function inspectEdge(id) {
   if (!e) return;
   dialog(
     `Line ${esc(e.id)}`,
-    `<p>${esc(e.from)} ↔ ${esc(e.to)}</p><p class="mono">${num(e.flowMW)} / ${num(e.capacityMW)} MW · ${num(e.utilizationPercent)}% utilization</p><p class="muted">${e.active ? "Active line" : e.failed ? "Failed line" : "Isolated by failed endpoint"}</p><input type="hidden" id="inspect-id" value="${esc(id)}">`,
+    `<p>${esc(e.from)} ↔ ${esc(e.to)}</p><p class="mono">${num(e.flowMW)} / ${num(e.capacityMW)} MW, ${num(e.utilizationPercent)}% utilization</p><p class="muted">${e.active ? "Active line" : e.failed ? "Failed line" : "Isolated by failed endpoint"}</p><input type="hidden" id="inspect-id" value="${esc(id)}">`,
     e.failed ? "show-repairs" : "inspect-edge-fail",
     e.failed ? "View repair queue" : "Fail this line",
   );
@@ -702,13 +725,13 @@ function renderInspector(snapshot) {
           const [a, b] = coords.get(child);
           lines += `<line x1="${x}" y1="${y}" x2="${(a * width) / (nodes.length + 1)}" y2="${40 + b * 75}"/>`;
         }
-      marks += `<g><circle cx="${x}" cy="${y}" r="21" fill="${n.color === "RED" ? "#7c3046" : "#0b1321"}"/><text x="${x}" y="${y + 4}" text-anchor="middle">${esc(n.id)}</text><text x="${x}" y="${y + 38}" text-anchor="middle">P${n.priority} · ${num(n.demandMW)} MW</text></g>`;
+      marks += `<g><circle cx="${x}" cy="${y}" r="21" fill="${n.color === "RED" ? C.red : "#000"}" style="stroke:${n.color === "RED" ? C.red : C.text}"/><text class="on" style="fill:${n.color === "RED" ? "#000" : C.text}" x="${x}" y="${y + 4}" text-anchor="middle">${esc(n.id)}</text><text x="${x}" y="${y + 38}" text-anchor="middle">P${n.priority}, ${num(n.demandMW)} MW</text></g>`;
     }
     content = `<div style="overflow:auto"><svg class="structure-svg" style="min-width:${width}px" viewBox="0 0 ${width} ${height}" aria-label="Actual red black tree">${lines}${marks}</svg></div><p class="muted small">Allocation order: ${snapshot.sheddingOrder.map(esc).join(" → ")}</p><div class="notice">${esc(snapshot.complexity.rbTree)}. Lower-priority consumers receive residual supply after higher tiers.</div>`;
   } else if (tab === "Segment Tree") {
     content = `<div class="stats-grid"><div><span class="label">Baseline + spikes</span><h2 class="mono cyan">${num(snapshot.segmentTree.totalMW)} MW</h2></div><div><span class="label">Regional maximum</span><h2 class="mono">${num(snapshot.segmentTree.maxMW)} MW</h2></div></div><p class="muted small">Range sums are unprofiled demand with persistent spikes. The hourly profile is applied during recomputation.</p><div class="table-wrap"><table><thead><tr><th>Tree index</th><th>Area range</th><th>Sum MW</th><th>Max MW</th><th>Lazy ×</th></tr></thead><tbody>${snapshot.segmentTree.nodes.map((n) => `<tr><td>${n.index}</td><td>${n.left}–${n.right}</td><td>${num(n.sumMW)}</td><td>${num(n.maxMW)}</td><td>${num(n.lazy, 3)}</td></tr>`).join("")}</tbody></table></div><div class="notice">${esc(snapshot.complexity.segmentTree)}</div>`;
   } else if (tab === "Event Queue") {
-    content = `<h3>Fibonacci heap · ${snapshot.eventQueue.size} pending events</h3><p class="muted small">Actual parent links, degrees and marks from the heap. Equal timestamps use insertion order.</p><div class="table-wrap"><table><thead><tr><th>ID / parent</th><th>Time (s)</th><th>Event</th><th>Degree</th><th>Mark</th></tr></thead><tbody>${snapshot.eventQueue.nodes.map((n) => `<tr><td class="mono">${n.id} / ${n.parent ?? "root"}</td><td>${num(n.time, 0)}</td><td>${esc(n.kind)}</td><td>${n.degree}</td><td>${n.marked ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table></div><div class="notice">${esc(snapshot.complexity.eventQueue)}</div>${repairsView()}`;
+    content = `<h3>Fibonacci heap, ${snapshot.eventQueue.size} pending events</h3><p class="muted small">Actual parent links, degrees and marks from the heap. Equal timestamps use insertion order.</p><div class="table-wrap"><table><thead><tr><th>ID / parent</th><th>Time (s)</th><th>Event</th><th>Degree</th><th>Mark</th></tr></thead><tbody>${snapshot.eventQueue.nodes.map((n) => `<tr><td class="mono">${n.id} / ${n.parent ?? "root"}</td><td>${num(n.time, 0)}</td><td>${esc(n.kind)}</td><td>${n.degree}</td><td>${n.marked ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table></div><div class="notice">${esc(snapshot.complexity.eventQueue)}</div>${repairsView()}`;
   } else {
     content = `<h3>Graph / surviving adjacency list</h3><div class="scroll-list"><pre>${state.nodes
       .map(
@@ -721,14 +744,14 @@ function renderInspector(snapshot) {
                   `${esc(e.from === n.id ? e.to : e.from)} [${num(e.capacityMW)} MW]`,
               )
               .join(", ") || "∅"
-          } · island ${n.island}`,
+          }, island ${n.island}`,
       )
       .join(
         "\n",
-      )}</pre></div><div class="notice">${esc(snapshot.complexity.dsu)}</div><h4>Most affected consumers · skip list</h4>${snapshot.overloaded.map((n) => `<div class="info-row"><span>${esc(n.id)}</span><span class="mono amber">${num(n.deficitMW)} MW deficit</span></div>`).join("") || '<p class="green">No unmet consumer demand.</p>'}`;
+      )}</pre></div><div class="notice">${esc(snapshot.complexity.dsu)}</div><h4>Most affected consumers (skip list)</h4>${snapshot.overloaded.map((n) => `<div class="info-row"><span>${esc(n.id)}</span><span class="mono amber">${num(n.deficitMW)} MW deficit</span></div>`).join("") || '<p class="green">No unmet consumer demand.</p>'}`;
   }
   $("#modal-root").innerHTML =
-    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Data Structure Inspector"><header><div><h3>Data Structure Inspector</h3><p class="small muted" style="margin:7px 0 0">Actual C structure snapshot · ${esc(state.clock)} SIM</p></div><button class="quiet" data-action="close-inspector" aria-label="Close inspector">${icon("close")}</button></header><div class="tabs">${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}" class="${x === tab ? "active" : ""}">${x}</button>`).join("")}</div><div class="panel-body">${content}</div></aside></div>`;
+    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Data Structure Inspector"><header><div><h3>Data Structure Inspector</h3><p class="small muted" style="margin:7px 0 0">Live snapshot from the C engine at ${esc(state.clock)}</p></div><button class="quiet" data-action="close-inspector" aria-label="Close inspector">${icon("close")}</button></header><div class="tabs">${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}" class="${x === tab ? "active" : ""}">${x}</button>`).join("")}</div><div class="panel-body">${content}</div></aside></div>`;
   const target =
     focusedTab &&
     [...$("#modal-root").querySelectorAll("[data-inspector]")].find(
