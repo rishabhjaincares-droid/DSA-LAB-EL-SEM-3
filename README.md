@@ -28,7 +28,8 @@ make test
 make run
 ```
 
-Open [GridGuard](http://127.0.0.1:8080). The C process serves both frontend files and
+Open [GridGuard](http://127.0.0.1:8080) for the landing page, or go straight to the
+simulator at [/app](http://127.0.0.1:8080/app). The C process serves both frontend files and
 JSON on loopback port 8080. No npm, database, Python, credentials or internet access
 are required to run the bundled demo. Stop with Ctrl+C. On macOS use `make CC=cc`
 if GCC is not installed. POSIX support is implemented; the recorded test run was Windows.

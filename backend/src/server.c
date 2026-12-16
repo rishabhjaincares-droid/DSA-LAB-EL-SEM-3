@@ -140,7 +140,11 @@ static void request_impl(Socket c, char *buffer, size_t bufferSize, Simulation *
         respond(c, 405, "text/plain", "Use GET", 7, 0);
         return;
     }
-    const char *file = !strcmp(path, "/") || !strcmp(path, "/index.html") ? "index.html"
+    /* "/" is the landing page; the simulator lives at /app (and /index.html). */
+    const char *file = !strcmp(path, "/") || !strcmp(path, "/landing.html") ? "landing.html"
+                       : !strcmp(path, "/app") || !strcmp(path, "/index.html") ? "index.html"
+                       : !strcmp(path, "/landing.css")                    ? "landing.css"
+                       : !strcmp(path, "/landing.js")                     ? "landing.js"
                        : !strcmp(path, "/app.js")                         ? "app.js"
                        : !strcmp(path, "/city.js")                        ? "city.js"
                        : !strcmp(path, "/gooey-nav.js")                   ? "gooey-nav.js"
@@ -184,6 +188,8 @@ static void request_impl(Socket c, char *buffer, size_t bufferSize, Simulation *
             : !strcmp(ext, ".css")     ? "text/css; charset=utf-8"
             : !strcmp(ext, ".woff2")   ? "font/woff2"
             : !strcmp(ext, ".html")    ? "text/html; charset=utf-8"
+            : !strcmp(ext, ".jpg")     ? "image/jpeg"
+            : !strcmp(ext, ".png")     ? "image/png"
                                        : "application/octet-stream",
             data, size, 0);
     free(data);

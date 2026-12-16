@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#060508" />
+    <title>GridGuard: keep the lights on when the grid breaks</title>
+    <meta name="description" content="GridGuard is a smart-grid failure simulator written in C. Fail any substation and it reroutes power by priority in milliseconds." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6'/%3E%3Cg fill='none' stroke='%23fff' stroke-linecap='square'%3E%3Cpath d='M5 8h30' stroke-width='3.5'/%3E%3Cpath d='M10 8v18M30 8v18M20 8v8M20 16l6 7M20 25v1' stroke-width='2.5'/%3E%3Ccircle cx='20' cy='31' r='3.2' stroke-width='1.8'/%3E%3C/g%3E%3Ccircle cx='10' cy='31' r='4' fill='%23fff'/%3E%3Ccircle cx='30' cy='31' r='4' fill='%23fff'/%3E%3C/svg%3E" />
+    <link rel="preload" href="/assets/fonts/outfit-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/landing.css" />
+    <script type="module" src="/landing.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <!-- ============================== nav ============================== -->
+    <header class="nav" id="top">
+      <div class="nav-in wrap-wide">
+        <a class="brand" href="/" aria-label="GridGuard home">
+          <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="square"><path d="M5 8h30" stroke-width="3.5"/><path d="M10 8v18M30 8v18M20 8v8M20 16l6 7M20 25v1" stroke-width="2.5"/><circle cx="10" cy="31" r="4" fill="currentColor" stroke="none"/><circle cx="30" cy="31" r="4" fill="currentColor" stroke="none"/><circle cx="20" cy="31" r="3.2" stroke-width="1.8"/></svg>
+          GridGuard
+        </a>
+        <nav class="nav-links" aria-label="Sections">
+          <a href="#features">Features</a>
+          <a href="#build">Grid data</a>
+          <a href="#network">Priorities</a>
+          <a href="#api">API</a>
+          <a href="#structures">Data structures</a>
+          <a href="#datasets">Datasets</a>
+        </nav>
+        <div class="nav-cta">
+          <button class="text-btn" data-demo>Run the demo</button>
+          <a class="btn ghost small" href="/app">Open simulator</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ============================== hero ============================== -->
+      <section class="hero">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="hero-copy wrap">
+          <a class="badge" href="#structures"><span class="badge-new">New</span> N−1 contingency ranking for every asset</a>
+          <h1>Keep the hospital lit<br />when the grid breaks</h1>
+          <p class="lede">GridGuard simulates a city power grid in C. Fail any substation or line and it reroutes power by priority, so critical loads stay on and a repair crew is queued.</p>
+          <div class="hero-actions">
+            <a class="btn light" href="/app">Open the simulator <span class="arrow" aria-hidden="true">→</span></a>
+            <div class="hero-stat">
+              <span class="pulse" aria-hidden="true"></span>
+              <span><b data-live="recompute">0.03 ms</b> last recompute<br /><span class="muted" data-live="dataset">on the 20-node teaching grid</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-frame wrap">
+          <div class="frame">
+            <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8080/app</span></div>
+            <a href="/app" class="frame-shot" aria-label="Open the simulator">
+              <img src="/assets/landing/dashboard.jpg" width="1440" height="900" alt="The GridGuard overview during a substation failure: a 3D grid city with labels for the failed substation, a limited residential area and a disconnected industrial area, next to cards for demand served, generation used and live events." />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== built with strip ============================== -->
+      <section class="strip wrap" aria-label="Algorithms inside">
+        <p>Written from scratch in C11, on the structures you study</p>
+        <ul>
+          <li><span class="wm">Dinic</span><small>max-flow</small></li>
+          <li><span class="wm">Tarjan</span><small>bridges</small></li>
+          <li><span class="wm">Union–Find</span><small>islands</small></li>
+          <li><span class="wm">Fibonacci</span><small>heap</small></li>
+          <li><span class="wm">Red–black</span><small>tree</small></li>
+          <li><span class="wm">Segment</span><small>tree</small></li>
+        </ul>
+      </section>
+
+      <!-- ============================== features ============================== -->
+      <section class="features wrap" id="features">
+        <h2>Everything between a failed<br />substation and a lit hospital</h2>
+        <div class="panel-img">
+          <img src="/assets/landing/city-panel.jpg" alt="" aria-hidden="true" loading="lazy" />
+          <div class="float-card" aria-live="polite">
+            <div class="fc-head"><span data-fc="title">Substation S4</span><span class="tag" data-fc="tag">Failed</span></div>
+            <div class="fc-big"><span data-fc="big">0.04</span><small data-fc="unit">ms</small></div>
+            <ul class="fc-steps" data-fc="steps"></ul>
+            <div class="fc-foot" data-fc="foot">From fault to new allocation</div>
+          </div>
+        </div>
+        <div class="tabs4" role="tablist" aria-label="What GridGuard does">
+          <button role="tab" aria-selected="true" data-tab="0"><span class="bar"><i></i></span><b>Fail any asset</b><span>Knock out a substation or a line from the Inject menu or by clicking its building. The engine isolates it and rebuilds the islands.</span></button>
+          <button role="tab" aria-selected="false" data-tab="1"><span class="bar"><i></i></span><b>Serve by priority</b><span>Hospitals first, then industry, then homes. Dinic max-flow runs tier by tier, and partial supply is allowed.</span></button>
+          <button role="tab" aria-selected="false" data-tab="2"><span class="bar"><i></i></span><b>Queue the repair</b><span>Every failure sends a crew through a FIFO queue. Repairs land on a Fibonacci-heap event timeline and restore supply.</span></button>
+          <button role="tab" aria-selected="false" data-tab="3"><span class="bar"><i></i></span><b>Find weak points</b><span>Tarjan's algorithm finds the substations and lines whose loss would cut someone off, before anything fails.</span></button>
+        </div>
+        <div class="row-actions">
+          <a class="btn ghost" href="/app">Try the failure story <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="text-link" href="#structures">See the data structures</a>
+        </div>
+      </section>
+
+      <!-- ============================== build graph ============================== -->
+      <section class="build" id="build">
+        <div class="wrap build-head">
+          <div>
+            <h2>Build a grid from<br />two CSV files</h2>
+            <p class="lede">Connect nodes, lines, priorities and generation. GridGuard validates the files in C and turns them into a live grid.</p>
+          </div>
+          <div class="build-btns">
+            <button class="text-btn" data-graph="reset">Reset</button>
+            <button class="btn ghost small" data-graph="all">Connect all</button>
+          </div>
+        </div>
+        <div class="graph" data-graph-root>
+          <svg class="wires" aria-hidden="true"></svg>
+          <div class="gnode in" style="--x: 8%; --y: 8%" data-in="0">
+            <header><span class="gi">▤</span>nodes.csv</header>
+            <p class="mono">id, name, type, value_MW, priority</p>
+            <p>20 rows: 1 plant, 13 junctions, 6 consumers</p>
+            <button class="port out" data-port="0" aria-label="Connect nodes.csv to the grid"><span>nodes</span></button>
+          </div>
+          <div class="gnode in" style="--x: 2%; --y: 52%" data-in="1">
+            <header><span class="gi">⟷</span>edges.csv</header>
+            <p class="mono">from, to, capacity_MW</p>
+            <p>23 undirected lines</p>
+            <button class="port out" data-port="1" aria-label="Connect edges.csv to the grid"><span>lines</span></button>
+          </div>
+          <div class="gnode in" style="--x: 21%; --y: 52%" data-in="2">
+            <header><span class="gi">↑</span>Priorities</header>
+            <div class="chips"><span>1 Hospital</span><span>2 Industry</span><span>3 Homes</span></div>
+            <button class="port out" data-port="2" aria-label="Connect priorities to the grid"><span>tiers</span></button>
+          </div>
+          <div class="gnode in" style="--x: 14%; --y: 80%" data-in="3">
+            <header><span class="gi">ϟ</span>Generation</header>
+            <p>Plant P1, 400 MW</p>
+            <button class="port out" data-port="3" aria-label="Connect generation to the grid"><span>supply</span></button>
+          </div>
+          <div class="gnode hub" style="--x: 41%; --y: 22%">
+            <header><span class="gi">◎</span>Grid <span class="muted">teaching grid</span></header>
+            <ol>
+              <li data-slot="0"><i></i>Nodes<span class="ok">✓</span></li>
+              <li data-slot="1"><i></i>Lines<span class="ok">✓</span></li>
+              <li data-slot="2"><i></i>Priority tiers<span class="ok">✓</span></li>
+              <li data-slot="3"><i></i>Generation<span class="ok">✓</span></li>
+            </ol>
+            <p class="hub-state" data-hub-state>Waiting for inputs · 0/4</p>
+          </div>
+          <div class="gnode outn" style="--x: 66%; --y: 6%" data-out="0"><header><span class="gi">▦</span>Simulator</header><p>3D city, live cards, playback</p><p class="wait"><i></i><span>Waiting for grid</span></p></div>
+          <div class="gnode outn" style="--x: 64%; --y: 40%" data-out="1"><header><span class="gi">◬</span>Vulnerability report</header><p>Articulation points, bridges, N−1</p><p class="wait"><i></i><span>Waiting for grid</span></p></div>
+          <div class="gnode outn" style="--x: 82%; --y: 52%" data-out="2"><header><span class="gi">⏱</span>Benchmark</header><p>Measured recompute and heaps</p><p class="wait"><i></i><span>Waiting for grid</span></p></div>
+          <div class="gnode outn" style="--x: 66%; --y: 76%" data-out="3"><header><span class="gi">⇄</span>Comparison</header><p>Before and after every event</p><p class="wait"><i></i><span>Waiting for grid</span></p></div>
+        </div>
+        <p class="graph-hint wrap" data-graph-hint>Click a dot on the left to connect it. 0 of 4 connected.</p>
+      </section>
+
+      <!-- ============================== priorities / network ============================== -->
+      <section class="network" id="network">
+        <canvas class="dots" aria-hidden="true"></canvas>
+        <div class="wrap-wide network-in">
+          <div class="network-copy">
+            <span class="kicker"><i>✳</i> Priority allocation</span>
+            <h2>Every consumer,<br />served in order</h2>
+            <a class="btn ghost" href="/app">See the live grid <span class="arrow" aria-hidden="true">→</span></a>
+          </div>
+          <p class="sr-only" data-network-sr></p>
+          <div class="network-stats">
+            <div><span>MW served now</span><b data-live="served">207</b></div>
+            <div><span>Islands</span><b data-live="islands">1</b></div>
+          </div>
+        </div>
+        <div class="wrap-wide cols4">
+          <div><i class="ci">◇</i><h3>Three priority tiers</h3><p>Hospitals, industry and homes are served tier by tier. Within a tier, smaller loads are filled first.</p></div>
+          <div><i class="ci">⌘</i><h3>Island detection</h3><p>Union–Find rebuilds connected islands after every change, so cut-off areas are found at once.</p></div>
+          <div><i class="ci">↯</i><h3>Cascade protection</h3><p>Opt in, and any line above 95% load trips. The trip is logged and queued for repair.</p></div>
+          <div><i class="ci">∿</i><h3>N−1 ranking</h3><p>Fail each asset in a copy of the grid and rank them by the supply that would be lost.</p></div>
+        </div>
+      </section>
+
+      <!-- ============================== API ============================== -->
+      <section class="api" id="api">
+        <div class="wrap-wide">
+          <h2>Every button is<br />one JSON request</h2>
+          <p class="lede">The browser only draws. The C server owns the grid and answers plain HTTP on port 8080, so you can drive it from a script.</p>
+          <div class="row-actions">
+            <a class="btn ghost" href="#api-demo">Try it below <span class="arrow" aria-hidden="true">↓</span></a>
+            <a class="btn outline" href="/api/grid" target="_blank" rel="noopener">Open /api/grid</a>
+          </div>
+          <div class="api-tabs" role="tablist" aria-label="API calls">
+            <button role="tab" aria-selected="true" data-call="0"><b>Grid state</b><span>Nodes, lines, flows and a summary.</span></button>
+            <button role="tab" aria-selected="false" data-call="1"><b>Weak points</b><span>Articulation points and bridges.</span></button>
+            <button role="tab" aria-selected="false" data-call="2"><b>Data structures</b><span>Live RB-tree, segment tree, heap.</span></button>
+            <button role="tab" aria-selected="false" data-call="3"><b>Events</b><span>Timeline, repairs and history.</span></button>
+            <button role="tab" aria-selected="false" data-call="4"><b>Fail an asset</b> <em class="pill-tag">POST</em><span>What the Inject menu sends.</span></button>
+          </div>
+        </div>
+        <div class="wrap-wide api-demo" id="api-demo">
+          <div class="editor">
+            <div class="ed-bar"><span class="file"><em>JS</em>gridguard.js</span><span class="file dim">api.md</span><button class="run" data-run>▶ Run</button></div>
+            <pre class="code" data-code></pre>
+            <div class="ed-foot"><span>JavaScript · fetch</span><span><i class="dot"></i>127.0.0.1:8080</span></div>
+          </div>
+          <div class="response">
+            <div class="rs-bar"><b>Response</b><span data-rs-state><i class="dot"></i>Ready</span></div>
+            <pre class="json" data-json aria-live="polite"></pre>
+            <div class="rs-metrics">
+              <div><span>Round trip</span><b data-m="rtt">–</b></div>
+              <div><span>Payload</span><b data-m="size">–</b></div>
+              <div><span>C recompute</span><b data-m="recompute">–</b></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== data structures ============================== -->
+      <section class="catalog wrap-wide" id="structures">
+        <div class="cat-copy">
+          <span class="kicker"><i>✳</i> Inside the engine</span>
+          <h2>Nine structures, two<br />algorithms, one job each</h2>
+          <p class="lede">No third-party C code. Every structure has its own unit tests, and Dinic and Tarjan are checked against brute force on 100 random graphs each.</p>
+          <div class="row-actions">
+            <a class="btn ghost" href="/app">Open the inspector <span class="arrow" aria-hidden="true">→</span></a>
+          </div>
+          <ul class="facts">
+            <li><i>◆</i>C11, compiled with -O2</li>
+            <li><i>◆</i>One test file per structure</li>
+            <li><i>◆</i>200 randomised cross-checks</li>
+            <li><i>◆</i>No database, no npm</li>
+            <li><i>◆</i>Runs offline on loopback</li>
+            <li><i>◆</i>Seeded, repeatable data</li>
+          </ul>
+        </div>
+        <div class="cat-panel">
+          <div class="rail" role="tablist" aria-label="Data structures" data-rail></div>
+          <div class="cat-detail" data-detail></div>
+        </div>
+      </section>
+
+      <!-- ============================== datasets ============================== -->
+      <section class="datasets wrap-wide" id="datasets">
+        <div class="ds-head">
+          <h2>Pick a grid</h2>
+          <p class="lede">Start with the 20-node teaching grid, then push the same code to thousands of nodes.</p>
+          <div class="seg" role="tablist" aria-label="Grid size">
+            <button role="tab" aria-selected="true" data-scale="teach">Teaching</button>
+            <button role="tab" aria-selected="false" data-scale="stress">Stress test <em>5,000 nodes</em></button>
+          </div>
+        </div>
+        <div class="plans" data-plans></div>
+        <div class="table-wrap">
+          <table class="compare">
+            <caption>What each bundled grid covers</caption>
+            <thead><tr><th scope="col">Grid</th><th scope="col">Teaching</th><th scope="col">IEEE 14-bus</th><th scope="col">Random 1,000</th><th scope="col">Random 5,000</th></tr></thead>
+            <tbody>
+              <tr class="group"><th colspan="5" scope="rowgroup">Size</th></tr>
+              <tr><th scope="row">Nodes</th><td>20</td><td>30</td><td>1,000</td><td>5,000</td></tr>
+              <tr><th scope="row">Lines</th><td>23</td><td>36</td><td>1,999</td><td>9,999</td></tr>
+              <tr><th scope="row">Consumers</th><td>6</td><td>11</td><td>666</td><td>3,333</td></tr>
+              <tr><th scope="row">Generation sources</th><td>1</td><td>5</td><td>1</td><td>1</td></tr>
+              <tr class="group"><th colspan="5" scope="rowgroup">Analysis</th></tr>
+              <tr><th scope="row">N−1 ranking</th><td>Every asset</td><td>Every asset</td><td>First 128 assets</td><td>First 128 assets</td></tr>
+              <tr><th scope="row">Guided failure story</th><td class="yes">Included</td><td class="no">Not included</td><td class="no">Not included</td><td class="no">Not included</td></tr>
+              <tr><th scope="row">3D city</th><td>Every building</td><td>Every building</td><td>Instanced towers</td><td>Instanced towers</td></tr>
+            </tbody>
+          </table>
+          <p class="note">Recompute times on the cards come from the project's recorded benchmark run (median of 7, Windows, GCC 6.3, -O2, seed 42). They include islands, demand, the RB-tree rebuild, max-flow and ranking, and vary by machine.</p>
+        </div>
+      </section>
+
+      <!-- ============================== CTA ============================== -->
+      <section class="cta wrap-wide">
+        <div class="cta-card">
+          <img src="/assets/landing/city-wide.jpg" alt="" aria-hidden="true" loading="lazy" />
+          <h2>Ready to break<br />a grid?</h2>
+          <div class="cta-actions">
+            <a class="btn light" href="/app">Open the simulator <span class="arrow" aria-hidden="true">→</span></a>
+            <button class="btn dark" data-demo>Run the demo story</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============================== footer ============================== -->
+    <footer class="foot wrap-wide">
+      <div class="foot-top">
+        <div class="foot-brand">
+          <a class="brand" href="/" aria-label="GridGuard home">
+            <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="square"><path d="M5 8h30" stroke-width="3.5"/><path d="M10 8v18M30 8v18M20 8v8M20 16l6 7M20 25v1" stroke-width="2.5"/><circle cx="10" cy="31" r="4" fill="currentColor" stroke="none"/><circle cx="30" cy="31" r="4" fill="currentColor" stroke="none"/><circle cx="20" cy="31" r="3.2" stroke-width="1.8"/></svg>
+            GridGuard
+          </a>
+          <p>A smart-grid failure and load-shedding simulator, written in C.</p>
+        </div>
+        <div class="foot-col"><h4>Simulator</h4><a href="/app">Overview</a><a href="/app#vulnerability">Vulnerability report</a><a href="/app#benchmark">Benchmark</a><a href="/app#setup">Grid setup</a></div>
+        <div class="foot-col"><h4>Engine</h4><a href="#structures">Data structures</a><a href="#api">JSON API</a><a href="/api/grid" target="_blank" rel="noopener">Live state</a><a href="#datasets">Datasets <em class="pill-tag">5</em></a></div>
+        <div class="foot-col"><h4>Explore</h4><a href="#features">Failure story</a><a href="/app#comparison">Before and after</a><a href="/app#states">System states</a><button class="link-btn" data-demo>Demo mode</button></div>
+      </div>
+      <div class="foot-bottom">
+        <span><b data-live="servedLong">207 MW</b> served on this machine right now</span>
+        <span>Running locally on 127.0.0.1:8080</span>
+      </div>
+    </footer>
+    <div class="toast" role="status" aria-live="polite" data-toast></div>
+  </body>
+</html>

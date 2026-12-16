@@ -13,8 +13,10 @@ const esc = (s) =>
   );
 const num = (n, digits = 1) =>
   Number(n).toLocaleString("en-US", { maximumFractionDigits: digits });
+// /app#benchmark etc. open a page directly (used by the landing page links)
+const HASH_PAGES = { vulnerability: "Vulnerability Report", benchmark: "Benchmark", setup: "Grid Setup", comparison: "Comparison", states: "System states" };
 const ui = {
-  page: "Simulator",
+  page: HASH_PAGES[location.hash.slice(1)] || "Simulator",
   names: false,
   inspector: null,
   vulnerable: false,
