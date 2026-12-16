@@ -34,6 +34,29 @@ JSON on loopback port 8080. No npm, database, Python, credentials or internet ac
 are required to run the bundled demo. Stop with Ctrl+C. On macOS use `make CC=cc`
 if GCC is not installed. POSIX support is implemented; the recorded test run was Windows.
 
+## Deploy on Render (free)
+
+The repository includes a `Dockerfile` and a `render.yaml` blueprint.
+
+1. Push the repository to GitHub or GitLab.
+2. In Render, choose **New > Blueprint**, pick the repository and apply. Or choose
+   **New > Web Service**, pick the repository, and select the *Docker* runtime and the *Free* plan.
+3. Open the `onrender.com` URL when the deploy finishes. The landing page is at `/` and the
+   simulator at `/app`.
+
+The image compiles the C server, runs the unit tests (a failing test stops the deploy), and
+starts it with `HOST=0.0.0.0` and the `PORT` Render provides. Run locally without these
+variables, the server still listens only on `127.0.0.1:8080`.
+
+On the free plan, keep in mind:
+
+- **Everyone shares one grid.** The simulation lives in the single server process, so a fault
+  injected by one visitor is seen by all of them. Load a dataset or use *Run the demo* to reset it.
+- **The service sleeps after 15 idle minutes.** The first visit afterwards takes up to a minute,
+  and the grid starts again from the demo dataset. Imported CSV grids are not kept across restarts.
+- **The CPU is small.** *Run benchmark* and N−1 on the large random grids take noticeably longer
+  than on a laptop, and other requests wait while they run.
+
 ## Try the failure story
 
 1. Click **Fail Substation**, choose **S4**, then **Inject fault**.

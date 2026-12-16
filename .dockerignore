@@ -1,0 +1,10 @@
+.git
+build
+docs
+scripts
+**/__pycache__
+*.exe
+*.o
+*.log
+data/custom
+data/import-staging

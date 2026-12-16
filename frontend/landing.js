@@ -8,6 +8,10 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DATASET = { demo: "the 20-node teaching grid", ieee14: "the IEEE 14-bus grid", random100: "a random 100-node grid", random1000: "a random 1,000-node grid", random5000: "a random 5,000-node grid", custom: "your imported grid" };
 
 let grid = null;
+// Show the address the page was actually served from (localhost or the hosted URL).
+const LOCAL = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(location.host);
+$$("[data-host]").forEach((e) => (e.textContent = location.host + (e.dataset.host || "")));
+$$("[data-host-note]").forEach((e) => (e.textContent = LOCAL ? `Running locally on ${location.host}` : `Served by the C engine at ${location.host}`));
 async function getJSON(path, options) {
   const r = await fetch(path, options);
   const data = await r.json();
@@ -302,7 +306,7 @@ const k = (t) => `<span class="tk-k">${t}</span>`, s = (t) => `<span class="tk-s
 const CALLS = [
   {
     path: "/api/grid",
-    code: [c("// Read the whole grid: nodes, lines, flows, summary"), `${k("const")} res = ${k("await")} ${f("fetch")}(${s('"http://127.0.0.1:8080/api/grid"')});`, `${k("const")} grid = ${k("await")} res.${f("json")}();`, "", `${f("console")}.log(grid.summary.coveragePercent);`, `${f("console")}.log(grid.consumers.${f("map")}(c => c.status));`],
+    code: [c("// Read the whole grid: nodes, lines, flows, summary"), `${k("const")} res = ${k("await")} ${f("fetch")}(${s(`"${location.origin}/api/grid"`)});`, `${k("const")} grid = ${k("await")} res.${f("json")}();`, "", `${f("console")}.log(grid.summary.coveragePercent);`, `${f("console")}.log(grid.consumers.${f("map")}(c => c.status));`],
     trim: (d) => ({ dataset: d.dataset, clock: d.clock, playing: d.playing, summary: pick(d.summary, ["nodes", "edges", "demandMW", "suppliedMW", "coveragePercent", "islands", "failed", "recomputeMs"]), consumers: d.consumers.slice(0, 3).map((x) => pick(x, ["id", "name", "priority", "suppliedMW", "demandMW", "status"])), "…": `${d.consumers.length - 3} more consumers, ${d.nodes.length} nodes, ${d.edges.length} lines` }),
   },
   {
@@ -366,7 +370,7 @@ async function run() {
   } catch (e) {
     state.className = "";
     state.innerHTML = '<i class="dot" style="background:var(--red)"></i>Server offline';
-    $("[data-json]").textContent = "Start the server with `mingw32-make run` (or `make run`) and press Run again.";
+    $("[data-json]").textContent = LOCAL ? "Start the server with `mingw32-make run` (or `make run`) and press Run again." : "The server did not answer. A free host may be waking up; try again in a minute.";
   }
 }
 $$(".api-tabs [role=tab]").forEach((b, i) =>

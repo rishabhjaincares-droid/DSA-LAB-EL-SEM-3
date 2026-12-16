@@ -10,6 +10,8 @@ typedef SOCKET Socket;
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
+#include <signal.h>
 #ifndef INADDR_LOOPBACK
 #define INADDR_LOOPBACK 0x7f000001u
 #endif
@@ -200,11 +202,14 @@ static void request(Socket c, Simulation *s, const char *frontend) {
     request_impl(c, buffer, size, s, frontend);
     free(buffer);
 }
-int server_run(Simulation *s, int port, const char *frontend) {
+int server_run(Simulation *s, const char *host, int port, const char *frontend) {
 #ifdef _WIN32
     WSADATA w;
     if (WSAStartup(MAKEWORD(2, 2), &w))
         return 1;
+#else
+    /* A visitor closing the tab mid-response must not kill the whole server. */
+    signal(SIGPIPE, SIG_IGN);
 #endif
     Socket listener = socket(AF_INET, SOCK_STREAM, 0);
     if (listener == INVALID_SOCKET)
@@ -214,15 +219,23 @@ int server_run(Simulation *s, int port, const char *frontend) {
     struct sockaddr_in address;
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    address.sin_port = htons((unsigned short)port);
-    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR ||
-        listen(listener, 16) == SOCKET_ERROR) {
-        fprintf(stderr, "Cannot bind 127.0.0.1:%d\n", port);
+    address.sin_addr.s_addr = inet_addr(host);
+    if (address.sin_addr.s_addr == INADDR_NONE && strcmp(host, "255.255.255.255")) {
+        fprintf(stderr, "Invalid --host %s (use 127.0.0.1 or 0.0.0.0)\n", host);
         CLOSE(listener);
         return 1;
     }
-    printf("GridGuard: http://127.0.0.1:%d\n", port);
+    address.sin_port = htons((unsigned short)port);
+    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR ||
+        listen(listener, 16) == SOCKET_ERROR) {
+        fprintf(stderr, "Cannot bind %s:%d\n", host, port);
+        CLOSE(listener);
+        return 1;
+    }
+    if (!strcmp(host, "0.0.0.0"))
+        printf("GridGuard: listening on all interfaces, port %d\n", port);
+    else
+        printf("GridGuard: http://%s:%d\n", host, port);
     fflush(stdout);
     for (;;) {
         fd_set reads;

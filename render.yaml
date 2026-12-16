@@ -1,0 +1,9 @@
+# Render blueprint: New > Blueprint, pick this repository, apply.
+services:
+  - type: web
+    name: gridguard
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/grid
+    autoDeploy: true

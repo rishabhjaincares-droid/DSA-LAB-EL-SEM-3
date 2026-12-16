@@ -54,7 +54,7 @@
         </div>
         <div class="hero-frame wrap">
           <div class="frame">
-            <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8080/app</span></div>
+            <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span data-host="/app">127.0.0.1:8080/app</span></div>
             <a href="/app" class="frame-shot" aria-label="Open the simulator">
               <img src="/assets/landing/dashboard.jpg" width="1440" height="900" alt="The GridGuard overview during a substation failure: a 3D grid city with labels for the failed substation, a limited residential area and a disconnected industrial area, next to cards for demand served, generation used and live events." />
             </a>
@@ -180,7 +180,7 @@
       <section class="api" id="api">
         <div class="wrap-wide">
           <h2>Every button is<br />one JSON request</h2>
-          <p class="lede">The browser only draws. The C server owns the grid and answers plain HTTP on port 8080, so you can drive it from a script.</p>
+          <p class="lede">The browser only draws. The C server owns the grid and answers plain HTTP, so you can drive it from a script.</p>
           <div class="row-actions">
             <a class="btn ghost" href="#api-demo">Try it below <span class="arrow" aria-hidden="true">↓</span></a>
             <a class="btn outline" href="/api/grid" target="_blank" rel="noopener">Open /api/grid</a>
@@ -197,7 +197,7 @@
           <div class="editor">
             <div class="ed-bar"><span class="file"><em>JS</em>gridguard.js</span><span class="file dim">api.md</span><button class="run" data-run>▶ Run</button></div>
             <pre class="code" data-code></pre>
-            <div class="ed-foot"><span>JavaScript · fetch</span><span><i class="dot"></i>127.0.0.1:8080</span></div>
+            <div class="ed-foot"><span>JavaScript · fetch</span><span><i class="dot"></i><span data-host>127.0.0.1:8080</span></span></div>
           </div>
           <div class="response">
             <div class="rs-bar"><b>Response</b><span data-rs-state><i class="dot"></i>Ready</span></div>
@@ -295,7 +295,7 @@
       </div>
       <div class="foot-bottom">
         <span><b data-live="servedLong">207 MW</b> served on this machine right now</span>
-        <span>Running locally on 127.0.0.1:8080</span>
+        <span data-host-note>Running locally on 127.0.0.1:8080</span>
       </div>
     </footer>
     <div class="toast" role="status" aria-live="polite" data-toast></div>
