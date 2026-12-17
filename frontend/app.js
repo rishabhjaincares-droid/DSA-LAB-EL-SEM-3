@@ -20,7 +20,6 @@ const ui = {
   names: false,
   inspector: null,
   vulnerable: false,
-  selected: null,
   from: null,
   to: null,
   percent: 20,
@@ -28,7 +27,10 @@ const ui = {
   benchmark: null,
   benchBusy: false,
   vulnerability: null,
+  vulnerabilityError: null,
   contingency: null,
+  contingencyBusy: false,
+  faultEdge: false,
   modal: null,
   nodesFile: null,
   edgesFile: null,
@@ -71,10 +73,8 @@ const paths = {
   spin: "M20 12a8 8 0 1 1-3-6.2M20 4v4h-4",
 };
 const C = {
-  ink: "#000000",
   text: "#ececec",
   dead: "#3d3d3d",
-  muted: "#9a9a9a",
   steel: "#7ba7da",
   green: "#3dbe6c",
   amber: "#e8a33a",
@@ -134,14 +134,20 @@ async function mutate(path, body = {}) {
   renderHeader();
   try {
     const next = await api(path, body);
+    const gridChanged = !state || next.revision !== state.revision;
     state = next;
     recordHistory();
     connected = true;
-    ui.vulnerability = null;
-    detailVersion++;
+    if (gridChanged) {
+      ui.vulnerability = null;
+      ui.contingency = null;
+      detailVersion++;
+    }
     closeModal();
     render();
     if (ui.inspector) await loadInspector();
+    if (gridChanged && (ui.page === "Vulnerability Report" || ui.vulnerable))
+      await loadVulnerabilities();
   } catch (error) {
     notify(error.message, true);
   } finally {
@@ -771,13 +777,13 @@ function vulnerabilityPage() {
       "Vulnerability Report",
       "Identify weak points before they become outages.",
     ) +
-    `<div class="stats-grid"><section class="panel stat-card danger-card"><div class="muted">Critical nodes</div><strong class="mono red">${v ? num(v.nodes.length, 0) : "—"}</strong><p>Articulation points in the surviving grid.</p></section><section class="panel stat-card warning-card"><div class="muted">Single-point-of-failure lines</div><strong class="mono amber">${v ? num(v.bridges.length, 0) : "—"}</strong><p>Bridges with no alternate connection.</p></section><section class="panel stat-card"><div class="muted">Grid resilience score</div><strong class="cyan">Unavailable</strong><p>No scoring model is defined in the project brief.</p></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Vulnerable assets</h3><p>Select an asset to inspect its exposure</p></div><button class="primary" data-action="vulnerabilities">Refresh analysis</button></div>${v ? `<div class="table-wrap"><table><thead><tr><th>Node / Line</th><th>Type</th><th>Areas losing source connectivity</th><th>Demand exposed</th><th></th></tr></thead><tbody>${[...v.nodes.map((n) => ({ ...n, type: "node" })), ...v.bridges.map((n) => ({ ...n, type: "edge" }))].map((n) => `<tr><td class="mono">${esc(n.id)}</td><td>${n.type === "node" ? "Articulation" : "Bridge"}</td><td>${n.areasAffected.map((id) => esc(state.nodes.find((c) => c.id === id)?.name || id)).join(", ") || "No new source loss"}</td><td class="mono">${num(n.affectedMW)} MW</td><td><button data-fail-id="${esc(n.id)}" data-fail-type="${n.type}" class="${n.affectedMW > 0 ? "danger" : ""}">Simulate failure</button></td></tr>`).join("")}</tbody></table></div><p class="panel-note">${esc(v.basis)}</p>` : '<div class="loading-line"><span class="spinner"></span> Computing articulation points and bridges…</div>'}</section><section class="panel"><div class="panel-head"><div><h3>Network exposure</h3><p>Connectivity analysis, current surviving topology</p></div></div><div class="mini-map">${networkMap(true)}</div><div class="panel-body"><div class="selected-info"><h4>What “affected” means</h4><p class="muted small">A consumer currently connected to a source would lose every source path if this asset failed. This is a connectivity report; capacity shortages are measured by the failure simulation.</p></div></div></section></div>`
+    `<div class="stats-grid"><section class="panel stat-card danger-card"><div class="muted">Critical nodes</div><strong class="mono red">${v ? num(v.nodes.length, 0) : "—"}</strong><p>Articulation points in the surviving grid.</p></section><section class="panel stat-card warning-card"><div class="muted">Single-point-of-failure lines</div><strong class="mono amber">${v ? num(v.bridges.length, 0) : "—"}</strong><p>Bridges with no alternate connection.</p></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Vulnerable assets</h3><p>Select an asset to inspect its exposure</p></div><button class="primary" data-action="vulnerabilities">Refresh analysis</button></div>${v ? `<div class="table-wrap"><table><thead><tr><th>Node / Line</th><th>Type</th><th>Areas losing source connectivity</th><th>Demand exposed</th><th></th></tr></thead><tbody>${[...v.nodes.map((n) => ({ ...n, type: "node" })), ...v.bridges.map((n) => ({ ...n, type: "edge" }))].map((n) => `<tr><td class="mono">${esc(n.id)}</td><td>${n.type === "node" ? "Articulation" : "Bridge"}</td><td>${n.areasAffected.map((id) => esc(state.nodes.find((c) => c.id === id)?.name || id)).join(", ") || "No new source loss"}</td><td class="mono">${num(n.affectedMW)} MW</td><td><button data-fail-id="${esc(n.id)}" data-fail-type="${n.type}" class="${n.affectedMW > 0 ? "danger" : ""}">Simulate failure</button></td></tr>`).join("")}</tbody></table></div><p class="panel-note">${esc(v.basis)}</p>` : ui.vulnerabilityError ? `<div class="empty">Analysis failed: ${esc(ui.vulnerabilityError)}</div>` : '<div class="loading-line"><span class="spinner"></span> Computing articulation points and bridges…</div>'}</section><section class="panel"><div class="panel-head"><div><h3>Network exposure</h3><p>Connectivity analysis, current surviving topology</p></div></div><div class="mini-map">${networkMap(true)}</div><div class="panel-body"><div class="selected-info"><h4>What “affected” means</h4><p class="muted small">A consumer currently connected to a source would lose every source path if this asset failed. This is a connectivity report; capacity shortages are measured by the failure simulation.</p></div></div></section></div>`
     + contingencyPanel()
   );
 }
 function contingencyPanel() {
   const c = ui.contingency;
-  return `<section class="panel" style="margin-top:18px"><div class="panel-head"><div><h3>N−1 contingency ranking</h3><p>Priority-tiered Dinic flow rerun independently for each candidate.</p></div><button class="primary" data-action="contingencies">Run N−1 analysis</button></div>${c ? `<p class="panel-note">${esc(c.basis)}, ${esc(c.scope)}</p><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Asset</th><th>Type</th><th>Supply after failure</th><th>Lost supply</th></tr></thead><tbody>${c.ranked.slice(0,20).map((r,i) => `<tr><td>${i+1}</td><td class="mono">${esc(r.id)}</td><td>${esc(r.type)}</td><td class="mono">${num(r.suppliedMW)} MW</td><td class="mono ${r.lostMW ? "red" : "green"}">${num(r.lostMW)} MW</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Runs real max-flow recomputations; benchmark-sized grids use a documented bounded candidate scope.</p>'}</section>`;
+  return `<section class="panel stacked"><div class="panel-head"><div><h3>N−1 contingency ranking</h3><p>Priority-tiered Dinic flow rerun independently for each candidate.</p></div><button class="primary" data-action="contingencies" ${ui.contingencyBusy ? "disabled" : ""}>${ui.contingencyBusy ? "Running…" : c ? "Rerun N−1 analysis" : "Run N−1 analysis"}</button></div>${ui.contingencyBusy ? '<div class="loading-line"><span class="spinner"></span> Rerunning max-flow for every candidate…</div>' : c ? `<p class="panel-note">${esc(c.basis)}, ${esc(c.scope)}</p><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Asset</th><th>Type</th><th>Supply after failure</th><th>Lost supply</th></tr></thead><tbody>${c.ranked.slice(0,20).map((r,i) => `<tr><td>${i+1}</td><td class="mono">${esc(r.id)}</td><td>${esc(r.type)}</td><td class="mono">${num(r.suppliedMW)} MW</td><td class="mono ${r.lostMW ? "red" : "green"}">${num(r.lostMW)} MW</td></tr>`).join("")}</tbody></table></div>` : '<p class="panel-note">Runs real max-flow recomputations; benchmark-sized grids use a documented bounded candidate scope.</p>'}</section>`;
 }
 function bars(data, keys, labels) {
   const max =
@@ -855,7 +861,7 @@ function comparisonPage() {
       "Before / after comparison",
       "Compare the captured pre-event state with the current simulation snapshot.",
     ) +
-    `<div class="notice">Coverage measures supplied MW relative to demand. Compare the last captured pre-event snapshot with the current allocation.</div><div class="equal-columns"><section class="panel"><div class="panel-head"><div><h3>Before the event</h3><p>Snapshot captured before the most recent fault or spike</p></div>${chip(`${num(b.coveragePercent)}% MW served`, "info")}</div><div class="panel-body"><table><thead><tr><th>Consumer</th><th>Supplied / demanded</th><th>Status</th></tr></thead><tbody>${b.consumers.map((n) => `<tr><td>${esc(state.nodes.find((x) => x.id === n.id)?.name || n.id)}</td><td class="mono">${num(n.suppliedMW)} / ${num(n.demandMW)} MW</td><td>${chip(n.status, n.status)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel"><div class="panel-head"><div><h3>Current priority allocation</h3><p>Dinic max-flow on the surviving graph</p></div>${chip(`${num(s.coveragePercent)}% MW served`, s.shedMW > 0 ? "warning" : "")}</div><div class="mini-map">${networkMap(true)}</div><div class="panel-body">${state.consumers.map((n) => `<div class="info-row"><span>${esc(n.name)}</span><span class="mono ${n.status === "RESTORED" ? "green" : n.status === "LIMITED" ? "amber" : "red"}">${num(n.suppliedMW)} / ${num(n.demandMW)} MW</span></div>`).join("")}</div></section></div><section class="panel comparison-summary"><div><span class="muted">MW coverage</span><strong class="mono">${num(b.coveragePercent)}% <span class="muted">→</span> <span class="cyan">${num(s.coveragePercent)}%</span></strong><p>Supplied / demanded MW</p></div><div><span class="muted">Demand served</span><strong class="mono">${num(b.suppliedMW)} <span class="muted">→</span> <span class="cyan">${num(s.suppliedMW)}</span></strong><p>MW from backend snapshots</p></div><div><span class="muted">Unmet demand</span><strong class="mono amber">${num(s.shedMW)} MW</strong><p>Priority allocation preserves higher tiers</p></div><div><span class="muted">Surviving islands</span><strong class="mono">${s.islands}</strong><p>DSU rebuilt after graph changes</p></div></section>`
+    `<div class="notice">Coverage measures supplied MW relative to demand. Compare the last captured pre-event snapshot with the current allocation.</div><div class="equal-columns"><section class="panel"><div class="panel-head"><div><h3>Before the event</h3><p>Snapshot captured before the most recent fault or spike</p></div>${chip(`${num(b.coveragePercent)}% MW served`, "info")}</div><div class="table-wrap"><table><thead><tr><th>Consumer</th><th>Supplied / demanded</th><th>Status</th></tr></thead><tbody>${b.consumers.map((n) => `<tr><td>${esc(state.nodes.find((x) => x.id === n.id)?.name || n.id)}</td><td class="mono">${num(n.suppliedMW)} / ${num(n.demandMW)} MW</td><td>${chip(n.status.charAt(0) + n.status.slice(1).toLowerCase(), n.status)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel"><div class="panel-head"><div><h3>Current priority allocation</h3><p>Dinic max-flow on the surviving graph</p></div>${chip(`${num(s.coveragePercent)}% MW served`, s.shedMW > 0 ? "warning" : "")}</div><div class="mini-map">${networkMap(true)}</div><div class="panel-body">${state.consumers.map((n) => `<div class="info-row"><span>${esc(n.name)}</span><span class="mono ${n.status === "RESTORED" ? "green" : n.status === "LIMITED" ? "amber" : "red"}">${num(n.suppliedMW)} / ${num(n.demandMW)} MW</span></div>`).join("")}</div></section></div><section class="panel comparison-summary"><div><span class="muted">MW coverage</span><strong class="mono">${num(b.coveragePercent)}% <span class="muted">→</span> <span class="cyan">${num(s.coveragePercent)}%</span></strong><p>Supplied / demanded MW</p></div><div><span class="muted">Demand served</span><strong class="mono">${num(b.suppliedMW)} <span class="muted">→</span> <span class="cyan">${num(s.suppliedMW)}</span></strong><p>MW from backend snapshots</p></div><div><span class="muted">Unmet demand</span><strong class="mono amber">${num(s.shedMW)} MW</strong><p>Priority allocation preserves higher tiers</p></div><div><span class="muted">Surviving islands</span><strong class="mono">${s.islands}</strong><p>DSU rebuilt after graph changes</p></div></section>`
   );
 }
 function systemPage() {
@@ -865,7 +871,7 @@ function systemPage() {
       "System states & demo",
       "Run a guided failure sequence and export the actual simulation state.",
     ) +
-    `<div class="state-grid"><section class="panel state-card"><span class="label">Dataset</span><div class="state-icon">${icon("upload")}</div><h3>${esc(state.dataset)} loaded</h3><p>${state.summary.nodes} nodes and ${state.summary.edges} links from backend CSV validation.</p><button class="primary" data-action="sample">Load sample grid</button></section><section class="panel state-card"><span class="label">Recomputation</span><div class="state-icon">${icon("spike")}</div><h3>${num(state.summary.recomputeMs, 2)} ms</h3><p>Last measured demand, DSU, residual flow, RB tree and overload ranking recomputation.</p>${chip("Backend measurement", "info")}</section><section class="panel state-card"><span class="label">Connectivity</span><div class="state-icon ${disconnected ? "red" : "green"}">${icon(disconnected ? "warning" : "check")}</div><h3>${disconnected ? "No supply to consumer" : "Consumers supplied"}</h3><p>${disconnected ? `${esc(disconnected.name)}, ${num(disconnected.suppliedMW)} / ${num(disconnected.demandMW)} MW` : `${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW served`}</p><button data-page="Vulnerability Report">Inspect vulnerability report</button></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Scripted failure sequence</h3><p>Normal → S4 failure → demand spike → crew restoration</p></div><button class="primary" data-action="demo">${icon("play")} &nbsp; Run demo</button></div><div class="panel-body"><div class="sequence">${[
+    `<div class="state-grid"><section class="panel state-card"><span class="label">Dataset</span><div class="state-icon">${icon("upload")}</div><h3>${esc(datasetName().replace(/^./, (c) => c.toUpperCase()))} loaded</h3><p>${state.summary.nodes} nodes and ${state.summary.edges} links from backend CSV validation.</p><button class="primary" data-action="sample">Load sample grid</button></section><section class="panel state-card"><span class="label">Recomputation</span><div class="state-icon">${icon("spike")}</div><h3>${num(state.summary.recomputeMs, 2)} ms</h3><p>Last measured demand, DSU, residual flow, RB tree and overload ranking recomputation.</p>${chip("Backend measurement", "info")}</section><section class="panel state-card"><span class="label">Connectivity</span><div class="state-icon ${disconnected ? "red" : "green"}">${icon(disconnected ? "warning" : "check")}</div><h3>${disconnected ? "No supply to consumer" : "Consumers supplied"}</h3><p>${disconnected ? `${esc(disconnected.name)}, ${num(disconnected.suppliedMW)} / ${num(disconnected.demandMW)} MW` : `${num(state.summary.suppliedMW)} / ${num(state.summary.demandMW)} MW served`}</p><button data-page="Vulnerability Report">Inspect vulnerability report</button></section></div><div class="two-column"><section class="panel"><div class="panel-head"><div><h3>Scripted failure sequence</h3><p>Normal → S4 failure → demand spike → crew restoration</p></div><button class="primary with-icon" data-action="demo">${icon("play")} Run demo</button></div><div class="panel-body"><div class="sequence">${[
       ["Load grid", "Validate the teaching network"],
       ["Fail S4", "Detect islands and reroute"],
       ["Spike demand", "Allocate hospital priority first"],
@@ -877,7 +883,7 @@ function systemPage() {
       )
       .join(
         "",
-      )}</div><p class="muted small">The C event queue owns every transition. Play, pause and step work throughout the sequence.</p><div class="notice">${esc(state.events.at(-1)?.message || "")}</div></div></section><section class="panel"><div class="panel-head"><div><h3>Download report</h3><p>Current snapshot at ${esc(state.clock)}</p></div>${chip("Ready")}</div><div class="panel-body export-links"><button data-action="events-csv">${icon("download")} &nbsp; Event timeline<small>CSV, timestamped backend log</small></button><button data-action="status-csv">${icon("download")} &nbsp; Consumer status<small>CSV, supply, demand, priority and status</small></button><button class="primary" data-action="report">${icon("download")} &nbsp; Full incident report<small>JSON, topology, events, forecast and current state</small></button></div></section></div>`
+      )}</div><p class="muted small">The C event queue owns every transition. Play, pause and step work throughout the sequence.</p><div class="notice">${esc(state.events.at(-1)?.message || "")}</div></div></section><section class="panel"><div class="panel-head"><div><h3>Download report</h3><p>Current snapshot at ${esc(state.clock)}</p></div>${chip("Ready")}</div><div class="panel-body export-links"><button data-action="events-csv">${icon("download")}<span>Event timeline<small>CSV, timestamped backend log</small></span></button><button data-action="status-csv">${icon("download")}<span>Consumer status<small>CSV, supply, demand, priority and status</small></span></button><button class="primary" data-action="report">${icon("download")}<span>Full incident report<small>JSON, topology, events, forecast and current state</small></span></button></div></section></div>`
   );
 }
 
@@ -887,17 +893,27 @@ async function loadVulnerabilities() {
     const v = await api("vulnerabilities");
     if (version !== detailVersion) return;
     ui.vulnerability = v;
-    if (ui.page === "Vulnerability Report" || ui.vulnerable) render();
+    ui.vulnerabilityError = null;
   } catch (e) {
+    if (version !== detailVersion) return;
+    ui.vulnerabilityError = e.message;
     notify(e.message, true);
   }
+  if (ui.page === "Vulnerability Report" || ui.vulnerable) render();
 }
 async function loadContingencies() {
+  if (ui.contingencyBusy) return;
+  const version = detailVersion;
+  ui.contingencyBusy = true;
+  render();
   try {
-    ui.contingency = await api("contingencies");
-    render();
+    const c = await api("contingencies");
+    if (version === detailVersion) ui.contingency = c;
   } catch (e) {
     notify(e.message, true);
+  } finally {
+    ui.contingencyBusy = false;
+    render();
   }
 }
 async function navigate(page) {
@@ -1042,7 +1058,7 @@ function renderInspector(snapshot) {
   } else if (tab === "Segment Tree") {
     content = `<div class="stats-grid"><div><span class="label">Baseline + spikes</span><h2 class="mono cyan">${num(snapshot.segmentTree.totalMW)} MW</h2></div><div><span class="label">Regional maximum</span><h2 class="mono">${num(snapshot.segmentTree.maxMW)} MW</h2></div></div><p class="muted small">Range sums are unprofiled demand with persistent spikes. The hourly profile is applied during recomputation.</p><div class="table-wrap"><table><thead><tr><th>Tree index</th><th>Area range</th><th>Sum MW</th><th>Max MW</th><th>Lazy ×</th></tr></thead><tbody>${snapshot.segmentTree.nodes.map((n) => `<tr><td>${n.index}</td><td>${n.left}–${n.right}</td><td>${num(n.sumMW)}</td><td>${num(n.maxMW)}</td><td>${num(n.lazy, 3)}</td></tr>`).join("")}</tbody></table></div><div class="notice">${esc(snapshot.complexity.segmentTree)}</div>`;
   } else if (tab === "Event Queue") {
-    content = `<h3>Fibonacci heap, ${snapshot.eventQueue.size} pending events</h3><p class="muted small">Actual parent links, degrees and marks from the heap. Equal timestamps use insertion order.</p><div class="table-wrap"><table><thead><tr><th>ID / parent</th><th>Time (s)</th><th>Event</th><th>Degree</th><th>Mark</th></tr></thead><tbody>${snapshot.eventQueue.nodes.map((n) => `<tr><td class="mono">${n.id} / ${n.parent ?? "root"}</td><td>${num(n.time, 0)}</td><td>${esc(n.kind)}</td><td>${n.degree}</td><td>${n.marked ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table></div><div class="notice">${esc(snapshot.complexity.eventQueue)}</div>${repairsView()}`;
+    content = `<h3>Fibonacci heap, ${snapshot.eventQueue.size} pending event${snapshot.eventQueue.size === 1 ? "" : "s"}</h3><p class="muted small">Actual parent links, degrees and marks from the heap. Equal timestamps use insertion order.</p><div class="table-wrap"><table><thead><tr><th>ID / parent</th><th>Time (s)</th><th>Event</th><th>Degree</th><th>Mark</th></tr></thead><tbody>${snapshot.eventQueue.nodes.map((n) => `<tr><td class="mono">${n.id} / ${n.parent ?? "root"}</td><td>${num(n.time, 0)}</td><td>${esc(n.kind)}</td><td>${n.degree}</td><td>${n.marked ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table></div><div class="notice">${esc(snapshot.complexity.eventQueue)}</div>${repairsView()}`;
   } else {
     content = `<h3>Graph / surviving adjacency list</h3><div class="scroll-list"><pre>${state.nodes
       .map(
@@ -1063,7 +1079,7 @@ function renderInspector(snapshot) {
   }
   morph(
     $("#modal-root"),
-    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Data Structure Inspector"><header><div><h3>Data Structure Inspector</h3><p class="small muted" style="margin:7px 0 0">Live snapshot from the C engine at ${esc(state.clock)}</p></div><button class="quiet" data-action="close-inspector" aria-label="Close inspector">${icon("close")}</button></header><div class="tabs">${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}" class="${x === tab ? "active" : ""}">${x}</button>`).join("")}</div><div class="panel-body">${content}</div></aside></div>`,
+    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Data Structure Inspector"><header><div><h3>Data Structure Inspector</h3><p class="small muted">Live snapshot from the C engine at ${esc(state.clock)}</p></div><button class="close" data-action="close-inspector" aria-label="Close inspector">${icon("close")}</button></header><div class="tabs">${["Red-Black Tree", "Segment Tree", "Event Queue", "Graph"].map((x) => `<button data-inspector="${x}" class="${x === tab ? "active" : ""}">${x}</button>`).join("")}</div><div class="panel-body">${content}</div></aside></div>`,
   );
   const target =
     focusedTab &&
@@ -1085,7 +1101,7 @@ function renderDrawer() {
   const focused = document.activeElement?.dataset?.drawer;
   morph(
     $("#modal-root"),
-    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Simulation detail"><header><div><h3>Simulation detail</h3><p class="small muted" style="margin:6px 0 0">Live from the C engine at ${esc(state.clock)}</p></div><button class="close" data-action="close-drawer" aria-label="Close">${icon("close")}</button></header><div class="tabs">${[["Timeline", "Event timeline"], ["Demand", "24-hour demand"], ["Repairs", "Repair queue"]].map(([k, t]) => `<button data-drawer="${k}" class="${k === tab ? "active" : ""}">${t}</button>`).join("")}</div><div class="panel-body">${body}</div></aside></div>`,
+    `<div class="drawer-overlay"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Simulation detail"><header><div><h3>Simulation detail</h3><p class="small muted">Live from the C engine at ${esc(state.clock)}</p></div><button class="close" data-action="close-drawer" aria-label="Close">${icon("close")}</button></header><div class="tabs">${[["Timeline", "Event timeline"], ["Demand", "24-hour demand"], ["Repairs", "Repair queue"]].map(([k, t]) => `<button data-drawer="${k}" class="${k === tab ? "active" : ""}">${t}</button>`).join("")}</div><div class="panel-body">${body}</div></aside></div>`,
   );
   const target = focused && $(`#modal-root [data-drawer="${focused}"]`);
   (target || $('#modal-root [data-action="close-drawer"]'))?.focus({ preventScroll: true });
@@ -1215,18 +1231,13 @@ document.addEventListener("click", async (e) => {
     ui.page = "Simulator";
     ui.drawer = "Repairs";
     render();
-  } else if (action === "spike")
-    await mutate("spike", {
-      fromArea: Number($("#spike-from").value),
-      toArea: Number($("#spike-from").value),
-      percent: ui.percent,
-    });
-  else if (action === "confirm-spike")
-    await mutate("spike", {
-      fromArea: Number($("#range-from").value),
-      toArea: Number($("#range-to").value),
-      percent: Number($("#range-percent").value),
-    });
+  } else if (action === "confirm-spike") {
+    // remember the range so the next spike dialog opens on it
+    ui.from = Number($("#range-from").value);
+    ui.to = Number($("#range-to").value);
+    ui.percent = Number($("#range-percent").value);
+    await mutate("spike", { fromArea: ui.from, toArea: ui.to, percent: ui.percent });
+  }
   else if (action === "vulnerabilities") await loadVulnerabilities();
   else if (action === "contingencies") await loadContingencies();
   else if (action === "benchmark") {
@@ -1286,16 +1297,8 @@ document.addEventListener("click", async (e) => {
     ]);
   else if (action === "retry") await refresh();
 });
-document.addEventListener("input", (e) => {
-  if (e.target.id === "spike-percent") {
-    ui.percent = Number(e.target.value);
-    $("#spike-value").textContent = `+${ui.percent}%`;
-  }
-});
 document.addEventListener("change", async (e) => {
   const x = e.target;
-  if (x.id === "spike-from") ui.from = Number(x.value);
-  if (x.id === "spike-to") ui.to = Number(x.value);
   if (x.id === "vulnerability-toggle") {
     ui.vulnerable = x.checked;
     if (ui.vulnerable && !ui.vulnerability) await loadVulnerabilities();
@@ -1365,6 +1368,8 @@ async function refresh() {
     if (changed) render();
     if (structuresChanged) {
       ui.vulnerability = null;
+      ui.contingency = null;
+      detailVersion++;
       if (ui.inspector) await loadInspector();
       if (ui.page === "Vulnerability Report" || ui.vulnerable)
         await loadVulnerabilities();
@@ -1380,4 +1385,5 @@ async function refresh() {
   }
 }
 await refresh();
+if (state && ui.page === "Vulnerability Report") await loadVulnerabilities();
 setInterval(refresh, 1000);
